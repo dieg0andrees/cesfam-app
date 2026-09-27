@@ -1,33 +1,46 @@
+"""
+main.py — Punto de entrada de la API CESFAM Clinical.
+
+Cambios respecto a la versión anterior:
+  - Registra los nuevos routers: catalogos, recetas
+  - Importa todos los modelos nuevos para que create_all los detecte
+  - Añade puerto 5174 a CORS origins (para el nuevo servidor Vite con Tailwind)
+"""
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
-# IMPORTANTE: Aquí ajustamos la importación para traer 'Base' y 'engine' desde database.py
 from database import engine, Base
+
+# ── Routers ───────────────────────────────────────────────────────────────────
 from routers import citas
 from routers import atenciones
 from routers import pacientes
 from routers import profesionales
+from routers import catalogos
+from routers import recetas
 
-# Importamos los modelos para que SQLAlchemy los reconozca al arrancar
-import models.cita
-import models.atencion_clinica
-import models.paciente
+# ── Importación de modelos (necesario para que Base.metadata los registre) ────
+# Orden: catálogos → entidades base → transaccionales → usuario
+import models.catalogos        # Region, Comuna, Sector, Prevision, EstadoCivil, EstadoCita, RolUsuario
 import models.especialidad
 import models.profesional
-
+import models.paciente
+import models.cita
+import models.atencion_clinica
+import models.receta           # Farmaco, Receta, RecetaDetalle
+import models.usuario          # UsuarioSistema
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
-    Lifespan events to manage app startup and shutdown logic.
-    Creates all database tables automatically if they do not exist.
+    Crea todas las tablas automáticamente al iniciar (si no existen).
+    En producción con AWS RDS, Alembic debería manejar las migraciones.
     """
-    # Create tables automatically using metadata
     Base.metadata.create_all(bind=engine)
     yield
-    # Cleanup tasks can be added here if needed
+
 
 app = FastAPI(
     title="CESFAM Clinical API",
@@ -35,42 +48,45 @@ app = FastAPI(
         "Backend RESTful desarrollado en FastAPI para el sistema clínico del CESFAM. "
         "Consumido por el portal web React y la PWA móvil."
     ),
-    version="1.0.0",
-    lifespan=lifespan
+    version="2.0.0",
+    lifespan=lifespan,
 )
 
-# Configure CORS (Cross-Origin Resource Sharing)
+# ── CORS ──────────────────────────────────────────────────────────────────────
 origins = [
-    "http://localhost:5173",      # Vite default React dev port
+    "http://localhost:5173",    # Vite (puerto por defecto)
     "http://127.0.0.1:5173",
-    "http://localhost:3000",      # Alternative React port
-    "http://localhost:8080",      # Common mobile simulator/PWA port
+    "http://localhost:5174",    # Vite (puerto alternativo con Tailwind)
+    "http://127.0.0.1:5174",
+    "http://localhost:3000",    # React CRA
+    "http://localhost:8080",    # PWA móvil / simulador
 ]
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
     allow_credentials=True,
-    allow_methods=["*"],          # Allow all HTTP methods (GET, POST, PUT, DELETE, etc.)
-    allow_headers=["*"],          # Allow all request headers
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
-# Register routes
+# ── Registro de routers ───────────────────────────────────────────────────────
+app.include_router(pacientes.router)
 app.include_router(citas.router)
 app.include_router(atenciones.router)
-app.include_router(pacientes.router)
 app.include_router(profesionales.router)
+app.include_router(catalogos.router)
+app.include_router(recetas.router)
 
 
-
-@app.get("/", summary="Root healthcheck endpoint")
+# ── Healthcheck ───────────────────────────────────────────────────────────────
+@app.get("/", summary="Healthcheck de la API", tags=["Sistema"])
 def read_root() -> dict:
-    """
-    Basic healthcheck endpoint returning API metadata.
-    """
+    """Endpoint raíz para verificar que la API está en línea."""
     return {
         "status": "online",
         "service": "CESFAM Clinical API Backend",
+        "version": "2.0.0",
         "documentation": "/docs",
-        "redoc": "/redoc"
+        "redoc": "/redoc",
     }

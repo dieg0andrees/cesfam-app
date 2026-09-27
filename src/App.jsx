@@ -4,6 +4,7 @@ import Home from './pages/Home';
 import PacientesCitados from './pages/PacientesCitados';
 import BuscarPacientes from './pages/BuscarPacientes';
 import ConsultaClinica from './pages/ConsultaClinica';
+import RecepcionSecretaria from './pages/RecepcionSecretaria';
 import Login from './pages/Login';
 import AdminLayout from './mockups-portafolio/AdminLayout';
 import './App.css';
@@ -31,6 +32,7 @@ function App() {
           <Route path="citados" element={<PacientesCitados />} />
           <Route path="buscar" element={<BuscarPacientes />} />
           <Route path="consulta/:idPaciente" element={<ConsultaClinica />} />
+          <Route path="recepcion" element={<RecepcionSecretaria />} />
         </Route>
 
         {/* Mockups Portafolio - Módulo de Administración */}

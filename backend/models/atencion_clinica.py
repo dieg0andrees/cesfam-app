@@ -1,21 +1,43 @@
-from sqlalchemy import Column, Integer, String, Text, ForeignKey
+"""
+models/atencion_clinica.py — Modelo AtencionClinica actualizado.
+
+Cambios respecto a la versión anterior:
+  - Agrega campo booleano `sincronizado_nube` (para soporte offline PWA)
+  - Agrega relación hacia Receta (1:1)
+  - Mantiene unique=True en id_cita (garantía matemática de relación 1:1 con Cita)
+  - Mantiene todos los campos clínicos originales
+"""
+from sqlalchemy import Column, Integer, String, Text, Boolean, ForeignKey, DateTime
 from sqlalchemy.orm import relationship
+from sqlalchemy.sql import func
 from database import Base
+
 
 class AtencionClinica(Base):
     __tablename__ = "atencion_clinica"
 
     id_atencion = Column(Integer, primary_key=True, index=True)
-    
-    # UNIQUE=True es lo que garantiza matemáticamente la relación 1 a 1 en la BD
-    id_cita = Column(Integer, ForeignKey("cita.id_cita"), unique=True) 
 
-    motivo_consulta = Column(String(255))
-    anamnesis_actual = Column(Text)
-    diagnostico_principal = Column(String(255))
-    derivaciones = Column(String, nullable=True)
-    ordenes_examen = Column(String, nullable=True)
-    receta_medica = Column(String, nullable=True)
+    # UNIQUE=True es lo que garantiza matemáticamente la relación 1:1 con Cita
+    id_cita = Column(Integer, ForeignKey("cita.id_cita"), unique=True, nullable=False)
 
-    # Relación inversa
+    # ── Campos clínicos (se mantienen igual) ──────────────────────────────────
+    motivo_consulta      = Column(String(255), nullable=True)
+    anamnesis_actual     = Column(Text,        nullable=True)
+    diagnostico_principal = Column(String(255), nullable=True)
+    derivaciones         = Column(String(500), nullable=True)
+    ordenes_examen       = Column(String(500), nullable=True)
+    receta_medica        = Column(String(500), nullable=True)  # Campo legacy (texto libre)
+
+    # ── Campos nuevos ──────────────────────────────────────────────────────────
+    fecha_registro    = Column(DateTime(timezone=True), server_default=func.now())
+
+    # Para soporte offline en la PWA: indica si la ficha fue sincronizada con la nube
+    sincronizado_nube = Column(Boolean, default=False, nullable=False)
+
+    # ── Relaciones ─────────────────────────────────────────────────────────────
+    # Relación inversa con Cita (se mantiene igual)
     cita = relationship("Cita", back_populates="atencion")
+
+    # Relación 1:1 con Receta (nueva)
+    receta = relationship("Receta", back_populates="atencion", uselist=False)

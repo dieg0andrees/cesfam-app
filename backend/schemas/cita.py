@@ -1,25 +1,34 @@
-from pydantic import BaseModel
+"""
+schemas/cita.py — Schemas Pydantic de Cita actualizados.
+
+Cambios:
+  - Agrega id_estado_cita (FK al catálogo EstadoCita)
+  - Migra de class Config a model_config = ConfigDict(...)
+  - Mantiene retrocompatibilidad (id_estado_cita es opcional)
+"""
 from datetime import date
-from schemas.paciente import PacienteResponse
+from pydantic import BaseModel, ConfigDict
+from schemas.paciente   import PacienteResponse
 from schemas.profesional import ProfesionalResponse
 
-# Base con los datos comunes
+
 class CitaBase(BaseModel):
-    fecha_cita: date
-    hora_cita: str
-    paciente_id: int
+    fecha_cita:     date
+    hora_cita:      str
+    paciente_id:    int
     profesional_id: int
+    id_estado_cita: int | None = None  # Nuevo: FK al catálogo EstadoCita
 
 
-# Esquema para CREAR (recibe el JSON desde React)
 class CitaCreate(CitaBase):
+    """Schema para crear una nueva cita."""
     pass
 
-# Esquema para DEVOLVER (envía el JSON a React, incluye el ID generado por la BD)
+
 class CitaResponse(CitaBase):
-    id_cita: int
-    paciente: PacienteResponse | None = None
+    """Schema de respuesta: incluye ID y relaciones anidadas."""
+    id_cita:     int
+    paciente:    PacienteResponse  | None = None
     profesional: ProfesionalResponse | None = None
 
-    class Config:
-        from_attributes = True  # Permite que Pydantic lea el objeto de SQLAlchemy
+    model_config = ConfigDict(from_attributes=True)

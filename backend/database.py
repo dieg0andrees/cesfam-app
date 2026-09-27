@@ -1,25 +1,58 @@
+"""
+database.py — Configuración de la conexión a la base de datos.
+
+Estrategia dual:
+  - Producción (AWS RDS): lee DATABASE_URL desde el archivo .env
+    Ejemplo: postgresql://usuario:contraseña@host.rds.amazonaws.com:5432/cesfam_db
+  - Desarrollo local: fallback a SQLite (cesfam.db) si DATABASE_URL no está definida.
+"""
 import os
 from typing import Generator
-from sqlalchemy import create_engine
+
+from dotenv import load_dotenv
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-# 1. Definimos la ruta local del archivo SQLite (se creará automáticamente)
-SQLALCHEMY_DATABASE_URL = "sqlite:///./cesfam.db"
+# ─── Carga de variables de entorno ────────────────────────────────────────────
+# Busca el archivo .env en el directorio raíz del backend
+load_dotenv()
 
-# 2. Creamos el motor. 
-# El check_same_thread=False es un requisito exclusivo de SQLite al trabajar con FastAPI.
-engine = create_engine(
-    SQLALCHEMY_DATABASE_URL, connect_args={"check_same_thread": False}
-)
+DATABASE_URL: str | None = os.getenv("DATABASE_URL")
 
-# 3. Configuramos la sesión
+# ─── Motor de base de datos ────────────────────────────────────────────────────
+if DATABASE_URL:
+    # PostgreSQL (AWS RDS u otro proveedor cloud)
+    # psycopg2-binary maneja la conexión; no necesita connect_args adicionales.
+    engine = create_engine(
+        DATABASE_URL,
+        pool_pre_ping=True,      # Verifica la conexión antes de usarla (vital para RDS)
+        pool_size=5,             # Pool de conexiones concurrentes
+        max_overflow=10,         # Conexiones extra en picos de carga
+        echo=False,              # Cambia a True solo para debug de SQL en desarrollo
+    )
+    print(f"[DB] Conectado a PostgreSQL: {DATABASE_URL.split('@')[-1]}")  # No loguea credenciales
+else:
+    # SQLite local (desarrollo sin conexión a la nube)
+    SQLITE_URL = "sqlite:///./cesfam.db"
+    engine = create_engine(
+        SQLITE_URL,
+        connect_args={"check_same_thread": False},  # Requerido por SQLite + FastAPI
+        echo=False,
+    )
+    print("[DB] DATABASE_URL no encontrada -> usando SQLite local (cesfam.db)")
+
+# ─── Sesión y Base ─────────────────────────────────────────────────────────────
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
-# 4. Base de la cual heredarán todos nuestros modelos
 Base = declarative_base()
 
-# 5. Dependencia para inyectar la base de datos en nuestras rutas
-def get_db():
+
+# ─── Dependencia FastAPI ───────────────────────────────────────────────────────
+def get_db() -> Generator:
+    """
+    Inyector de sesión de base de datos para las rutas de FastAPI.
+    Garantiza que la sesión se cierra correctamente tras cada request.
+    """
     db = SessionLocal()
     try:
         yield db

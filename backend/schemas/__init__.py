@@ -1,29 +1,47 @@
-from schemas.cita import CitaCreate, CitaResponse
-from schemas.atencion import AtencionCreate, AtencionResponse
+# schemas/__init__.py — Registro centralizado de todos los schemas Pydantic
+
+from schemas.cita import CitaCreate, CitaResponse, CitaBase
+from schemas.atencion import AtencionCreate, AtencionResponse, AtencionBase
 from schemas.paciente import PacienteCreate, PacienteResponse, PacienteBase
 from schemas.profesional import (
-    EspecialidadCreate,
-    EspecialidadResponse,
-    EspecialidadBase,
-    ProfesionalCreate,
-    ProfesionalResponse,
-    ProfesionalBase,
+    EspecialidadCreate, EspecialidadResponse, EspecialidadBase,
+    ProfesionalCreate, ProfesionalResponse, ProfesionalBase,
+)
+from schemas.catalogos import (
+    RegionCreate, RegionResponse,
+    ComunaCreate, ComunaResponse,
+    SectorCreate, SectorResponse,
+    PrevisionCreate, PrevisionResponse,
+    EstadoCivilCreate, EstadoCivilResponse,
+    EstadoCitaCreate, EstadoCitaResponse,
+    RolUsuarioCreate, RolUsuarioResponse,
+)
+from schemas.receta import (
+    FarmacoCreate, FarmacoResponse,
+    RecetaCreate, RecetaResponse,
+    RecetaDetalleCreate, RecetaDetalleResponse,
 )
 
 __all__ = [
-    "CitaCreate",
-    "CitaResponse",
-    "AtencionCreate",
-    "AtencionResponse",
-    "PacienteCreate",
-    "PacienteResponse",
-    "PacienteBase",
-    "EspecialidadCreate",
-    "EspecialidadResponse",
-    "EspecialidadBase",
-    "ProfesionalCreate",
-    "ProfesionalResponse",
-    "ProfesionalBase",
+    # Cita
+    "CitaCreate", "CitaResponse", "CitaBase",
+    # Atencion
+    "AtencionCreate", "AtencionResponse", "AtencionBase",
+    # Paciente
+    "PacienteCreate", "PacienteResponse", "PacienteBase",
+    # Profesional / Especialidad
+    "EspecialidadCreate", "EspecialidadResponse", "EspecialidadBase",
+    "ProfesionalCreate", "ProfesionalResponse", "ProfesionalBase",
+    # Catálogos
+    "RegionCreate", "RegionResponse",
+    "ComunaCreate", "ComunaResponse",
+    "SectorCreate", "SectorResponse",
+    "PrevisionCreate", "PrevisionResponse",
+    "EstadoCivilCreate", "EstadoCivilResponse",
+    "EstadoCitaCreate", "EstadoCitaResponse",
+    "RolUsuarioCreate", "RolUsuarioResponse",
+    # Receta
+    "FarmacoCreate", "FarmacoResponse",
+    "RecetaCreate", "RecetaResponse",
+    "RecetaDetalleCreate", "RecetaDetalleResponse",
 ]
-
-

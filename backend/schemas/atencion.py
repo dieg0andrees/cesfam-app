@@ -1,26 +1,33 @@
+"""
+schemas/atencion.py — Schemas Pydantic de AtencionClinica actualizados.
+
+Cambios:
+  - Agrega campo sincronizado_nube (bool) en la respuesta
+  - Mantiene todos los campos clínicos originales
+"""
+from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
+
 class AtencionBase(BaseModel):
-    id_cita: int
-    motivo_consulta: str
-    anamnesis_actual: str
+    id_cita:              int
+    motivo_consulta:      str
+    anamnesis_actual:     str
     diagnostico_principal: str
-    derivaciones: str | None = None
-    ordenes_examen: str | None = None
-    receta_medica: str | None = None
+    derivaciones:         str | None = None
+    ordenes_examen:       str | None = None
+    receta_medica:        str | None = None  # Campo legacy (texto libre)
 
 
 class AtencionCreate(AtencionBase):
-    """
-    Schema for creating a new clinical attention.
-    """
+    """Schema para crear una nueva atención clínica."""
     pass
 
-class AtencionResponse(AtencionBase):
-    """
-    Schema for returning clinical attention details.
-    """
-    id_atencion: int
 
-    # Configures Pydantic to read data from ORM objects (SQLAlchemy models)
+class AtencionResponse(AtencionBase):
+    """Schema de respuesta: incluye ID, timestamps y estado de sincronización."""
+    id_atencion:       int
+    sincronizado_nube: bool          = False
+    fecha_registro:    datetime | None = None
+
     model_config = ConfigDict(from_attributes=True)

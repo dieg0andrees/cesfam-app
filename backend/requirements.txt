@@ -1,4 +1,20 @@
+# Python dependencies for CESFAM Clinical API
+
+# Core framework
 fastapi>=0.110.0
 uvicorn>=0.28.0
+
+# ORM and database
 sqlalchemy>=2.0.28
+
+# PostgreSQL async driver (for AWS RDS)
+psycopg2-binary>=2.9.9
+
+# Data validation
 pydantic>=2.6.4
+
+# Environment variable management
+python-dotenv>=1.0.1
+
+# Password hashing (for UsuarioSistema)
+passlib[bcrypt]>=1.7.4
