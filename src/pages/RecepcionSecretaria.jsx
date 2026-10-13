@@ -7,47 +7,45 @@ import {
 } from 'lucide-react';
 
 // ─────────────────────────────────────────────────────────────
-// CONSTANTES Y MOCK DATA
+// CONSTANTES
 // ─────────────────────────────────────────────────────────────
 
-const HORA_ACTUAL = '10:12'; // Reloj simulado (demo)
+// Reloj real del sistema (hora local en formato HH:MM)
+const HORA_ACTUAL = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });
+
+const API_BASE = 'http://localhost:8000';
+
+// IDs de estado_cita según la tabla de catálogo en la BD
+const ESTADO_ID = {
+  AGENDADA: 1,
+  EN_SALA:  2,
+  AUSENTE:  3,
+};
 
 const SECTORES_OPTS = ['Todos los sectores', 'Sector Azul', 'Sector Verde', 'Sector Naranja', 'Sector Rojo'];
 const MATRONAS_OPTS = ['Todas las matronas', 'Ana Silva', 'Carmen López', 'Rosa Fuentes'];
 const PREVISIONES   = ['FONASA', 'ISAPRE', 'PRAIS', 'Particular'];
 
-const CITAS_INICIALES = [
-  {
-    id: 1, hora: '09:30',
-    rut: '12.345.678-9', nombre: 'Valentina', apellidos: 'Morales Ríos',
-    sector: 'Sector Azul', matrona: 'Ana Silva', estado: 'Agendada',
-  },
-  {
-    id: 2, hora: '09:45',
-    rut: '15.678.901-2', nombre: 'Gabriela', apellidos: 'Fuentes Parra',
-    sector: 'Sector Verde', matrona: 'Carmen López', estado: 'En sala',
-  },
-  {
-    id: 3, hora: '10:00', // ← reloj 10:12 → +12 min → Expirada
-    rut: '11.222.333-4', nombre: 'Marcela', apellidos: 'Vidal Contreras',
-    sector: 'Sector Naranja', matrona: 'Rosa Fuentes', estado: 'Agendada',
-  },
-  {
-    id: 4, hora: '10:15',
-    rut: '16.543.210-K', nombre: 'Isadora', apellidos: 'Rojas Medina',
-    sector: 'Sector Azul', matrona: 'Ana Silva', estado: 'Agendada',
-  },
-  {
-    id: 5, hora: '10:30',
-    rut: '14.777.888-5', nombre: 'Camila', apellidos: 'Espinoza Lagos',
-    sector: 'Sector Verde', matrona: 'Carmen López', estado: 'Agendada',
-  },
-  {
-    id: 6, hora: '10:45',
-    rut: '17.999.000-3', nombre: 'Andrea', apellidos: 'Castillo Moya',
-    sector: 'Sector Rojo', matrona: 'Rosa Fuentes', estado: 'Ausente',
-  },
-];
+/**
+ * Mapea un objeto Cita devuelto por la API al formato que usa la tabla del componente.
+ * Esto desacopla el shape del backend del shape interno del estado React.
+ */
+function mapearCita(c) {
+  return {
+    id:        c.id_cita,
+    hora:      c.hora_cita,
+    rut:       c.paciente?.rut       ?? '—',
+    nombre:    c.paciente?.nombres   ?? '—',
+    apellidos: c.paciente?.apellidos ?? '—',
+    // El sector viene del paciente (via id_sector → nombre en el modelo Paciente)
+    // Si tu Paciente no expone el nombre del sector, muestra el id temporalmente.
+    sector:    c.paciente?.sector?.nombre ?? `Sector ${c.paciente?.id_sector ?? '?'}`,
+    matrona:   c.profesional
+      ? `${c.profesional.nombres} ${c.profesional.apellidos}`
+      : '—',
+    estado:    c.estado_cita?.nombre ?? 'Agendada',
+  };
+}
 
 // ─────────────────────────────────────────────────────────────
 // HELPERS
@@ -301,7 +299,9 @@ function ModalRegistrarPaciente({ onClose, onGuardar }) {
 export default function RecepcionSecretaria() {
   const navigate = useNavigate();
 
-  const [citas, setCitas]               = useState(CITAS_INICIALES);
+  const [citas, setCitas]               = useState([]);
+  const [cargando, setCargando]         = useState(true);
+  const [errorApi, setErrorApi]         = useState(null);
   const [busqueda, setBusqueda]         = useState('');
   const [filtroSector, setFiltroSector] = useState('Todos los sectores');
   const [filtroMatrona, setFiltroMatrona] = useState('Todas las matronas');
@@ -310,18 +310,61 @@ export default function RecepcionSecretaria() {
 
   const showToast = (message, type = 'success') => setToast({ message, type });
 
+  // ── Carga inicial de citas desde la API ─────────────────────
+  useEffect(() => {
+    const cargarCitas = async () => {
+      try {
+        setCargando(true);
+        setErrorApi(null);
+        const res = await fetch(`${API_BASE}/citas/`);
+        if (!res.ok) throw new Error(`Error ${res.status}: ${res.statusText}`);
+        const data = await res.json();
+        setCitas(data.map(mapearCita));
+      } catch (err) {
+        console.error('[RecepcionSecretaria] Error al cargar citas:', err);
+        setErrorApi(err.message || 'No se pudo conectar con el servidor.');
+      } finally {
+        setCargando(false);
+      }
+    };
+    cargarCitas();
+  }, []);
+
   // Acciones ─────────────────────────────────────────────────
 
-  const confirmarLlegada = (id) => {
+  const confirmarLlegada = async (id) => {
     const c = citas.find(x => x.id === id);
-    setCitas(prev => prev.map(x => x.id === id ? { ...x, estado: 'En sala' } : x));
-    showToast(`${c.nombre} ${c.apellidos} confirmada en sala.`, 'success');
+    try {
+      const res = await fetch(`${API_BASE}/citas/${id}/estado`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nuevo_estado_id: ESTADO_ID.EN_SALA }),
+      });
+      if (!res.ok) throw new Error(`Error ${res.status}: ${res.statusText}`);
+      // Solo actualizamos la UI si el backend confirmó el cambio
+      setCitas(prev => prev.map(x => x.id === id ? { ...x, estado: 'En sala' } : x));
+      showToast(`${c.nombre} ${c.apellidos} confirmada en sala.`, 'success');
+    } catch (err) {
+      console.error('[confirmarLlegada] Error al actualizar estado:', err);
+      alert(`No se pudo confirmar la llegada: ${err.message}`);
+    }
   };
 
-  const marcarInasistencia = (id) => {
+  const marcarInasistencia = async (id) => {
     const c = citas.find(x => x.id === id);
-    setCitas(prev => prev.map(x => x.id === id ? { ...x, estado: 'Ausente' } : x));
-    showToast(`Inasistencia registrada: ${c.nombre} ${c.apellidos}.`, 'warning');
+    try {
+      const res = await fetch(`${API_BASE}/citas/${id}/estado`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nuevo_estado_id: ESTADO_ID.AUSENTE }),
+      });
+      if (!res.ok) throw new Error(`Error ${res.status}: ${res.statusText}`);
+      setCitas(prev => prev.map(x => x.id === id ? { ...x, estado: 'Ausente' } : x));
+      showToast(`Inasistencia registrada: ${c.nombre} ${c.apellidos}.`, 'warning');
+    } catch (err) {
+      console.error('[marcarInasistencia] Error al actualizar estado:', err);
+      alert(`No se pudo registrar la inasistencia: ${err.message}`);
+    }
   };
 
   const guardarPaciente = (form) => {
@@ -356,6 +399,25 @@ export default function RecepcionSecretaria() {
       <div className="max-w-7xl mx-auto space-y-6">
 
         {/* ═══════════════════════════════════════════════════
+            BANNER: Cargando / Error de API
+        ═══════════════════════════════════════════════════ */}
+        {cargando && (
+          <div className="flex items-center gap-3 bg-sky-50 border border-sky-200 text-sky-700 text-sm font-medium px-5 py-3 rounded-xl">
+            <svg className="animate-spin h-4 w-4 text-sky-500" viewBox="0 0 24 24" fill="none">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"/>
+            </svg>
+            Cargando agenda del día…
+          </div>
+        )}
+        {errorApi && !cargando && (
+          <div className="flex items-center gap-3 bg-red-50 border border-red-200 text-red-700 text-sm font-medium px-5 py-3 rounded-xl">
+            <AlertCircle size={16} className="flex-shrink-0" />
+            <span>Error al conectar con la API: <strong>{errorApi}</strong>. Verifica que el backend esté en línea.</span>
+          </div>
+        )}
+
+        {/* ═══════════════════════════════════════════════════
             1. CABECERA
         ═══════════════════════════════════════════════════ */}
         <div className="flex items-start justify-between gap-4 flex-wrap">
@@ -368,12 +430,12 @@ export default function RecepcionSecretaria() {
             </p>
           </div>
 
-          {/* Reloj demo + Botón volver */}
+          {/* Reloj real + Botón volver */}
           <div className="flex items-center gap-3">
-            {/* Reloj simulado */}
+            {/* Reloj */}
             <div className="flex items-center gap-1.5 px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg">
               <Clock size={14} className="text-amber-500" />
-              <span className="text-xs font-bold text-amber-700">Demo: {HORA_ACTUAL}</span>
+              <span className="text-xs font-bold text-amber-700">Hora: {HORA_ACTUAL}</span>
             </div>
 
             {/* Volver */}

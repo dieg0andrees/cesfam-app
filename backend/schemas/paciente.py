@@ -6,9 +6,18 @@ Cambios:
   - Agrega campos: direccion
   - Migra de class Config a model_config = ConfigDict(...)
   - Mantiene retrocompatibilidad (todos los campos FK son opcionales)
+  - PacienteResponse ahora expone el objeto sector anidado (para la tabla de citas)
 """
 from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict
+
+
+# ── Schema auxiliar inline de Sector (evita importación circular) ─────────────
+
+class SectorInline(BaseModel):
+    id_sector: int
+    nombre:    str
+    model_config = ConfigDict(from_attributes=True)
 
 
 class PacienteBase(BaseModel):
@@ -33,8 +42,9 @@ class PacienteCreate(PacienteBase):
 
 
 class PacienteResponse(PacienteBase):
-    """Schema de respuesta: incluye ID generado y timestamp de ingreso."""
+    """Schema de respuesta: incluye ID generado, timestamp de ingreso y objeto sector."""
     id_paciente:            int
     fecha_ingreso_programa: datetime | None = None
+    sector:                 SectorInline | None = None  # Objeto sector anidado
 
     model_config = ConfigDict(from_attributes=True)
