@@ -17,9 +17,12 @@ const API_BASE = 'http://localhost:8000';
 
 // IDs de estado_cita según la tabla de catálogo en la BD
 const ESTADO_ID = {
-  AGENDADA: 1,
-  EN_SALA:  2,
-  AUSENTE:  3,
+  AGENDADA:    1,
+  EN_SALA:     2,
+  AUSENTE:     3,
+  ATENDIDA:    4,
+  // 5 = Cancelada (reservado, sin uso activo)
+  EN_CONSULTA: 6,
 };
 
 const SECTORES_OPTS = ['Todos los sectores', 'Sector Azul', 'Sector Verde', 'Sector Naranja', 'Sector Rojo'];
@@ -96,6 +99,7 @@ function Toast({ message, type = 'success', onClose }) {
 // ─────────────────────────────────────────────────────────────
 
 function EstadoBadge({ estado, expirada }) {
+  // Expirada: Agendada cuya hora ya pasó → rojo
   if (expirada) {
     return (
       <span className="inline-flex items-center gap-1 bg-red-100 text-red-700 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
@@ -103,6 +107,7 @@ function EstadoBadge({ estado, expirada }) {
       </span>
     );
   }
+  // En sala → azul cielo
   if (estado === 'En sala') {
     return (
       <span className="inline-flex items-center gap-1 bg-sky-100 text-sky-700 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
@@ -110,6 +115,23 @@ function EstadoBadge({ estado, expirada }) {
       </span>
     );
   }
+  // En consulta → violeta / índigo
+  if (estado === 'En consulta') {
+    return (
+      <span className="inline-flex items-center gap-1 bg-violet-100 text-violet-700 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
+        <CheckCircle size={11} /> En consulta
+      </span>
+    );
+  }
+  // Atendida / Finalizada → verde esmeralda
+  if (estado === 'Atendida' || estado === 'Atendido' || estado === 'Finalizada') {
+    return (
+      <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
+        <CheckCircle size={11} /> Atendida
+      </span>
+    );
+  }
+  // Ausente → gris
   if (estado === 'Ausente') {
     return (
       <span className="inline-flex items-center gap-1 bg-slate-100 text-slate-500 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
@@ -117,10 +139,10 @@ function EstadoBadge({ estado, expirada }) {
       </span>
     );
   }
-  // Agendada (en tiempo)
+  // Agendada (en tiempo) → amarillo
   return (
     <span className="inline-flex items-center gap-1 bg-yellow-100 text-yellow-800 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
-      <Clock size={11} /> Agendado
+      <Clock size={11} /> Agendada
     </span>
   );
 }
@@ -310,11 +332,12 @@ export default function RecepcionSecretaria() {
 
   const showToast = (message, type = 'success') => setToast({ message, type });
 
-  // ── Carga inicial de citas desde la API ─────────────────────
+  // ── Carga inicial + polling de citas desde la API ──────────
   useEffect(() => {
     const cargarCitas = async () => {
       try {
-        setCargando(true);
+        // Solo mostramos spinner en la carga inicial (cuando no hay datos aún)
+        if (citas.length === 0) setCargando(true);
         setErrorApi(null);
         const res = await fetch(`${API_BASE}/citas/`);
         if (!res.ok) throw new Error(`Error ${res.status}: ${res.statusText}`);
@@ -328,6 +351,12 @@ export default function RecepcionSecretaria() {
       }
     };
     cargarCitas();
+
+    // Polling: refresca silenciosamente cada 10 s para reflejar
+    // los cambios de estado que realiza la Matrona en tiempo real
+    const intervalo = setInterval(cargarCitas, 10000);
+    return () => clearInterval(intervalo);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Acciones ─────────────────────────────────────────────────
@@ -657,7 +686,7 @@ export default function RecepcionSecretaria() {
                             </button>
                           )}
 
-                          {/* En sala */}
+                          {/* En sala → paciente espera que la Matrona la llame */}
                           {cita.estado === 'En sala' && (
                             <div className="flex items-center gap-1.5 text-sky-500 text-sm font-semibold">
                               <CheckCircle size={14} />
@@ -665,7 +694,23 @@ export default function RecepcionSecretaria() {
                             </div>
                           )}
 
-                          {/* Ausente */}
+                          {/* En consulta → Matrona inició la atención */}
+                          {cita.estado === 'En consulta' && (
+                            <div className="flex items-center gap-1.5 text-violet-600 text-sm font-semibold">
+                              <CheckCircle size={14} />
+                              En consulta
+                            </div>
+                          )}
+
+                          {/* Atendida / Finalizada → atención terminada */}
+                          {(cita.estado === 'Atendida' || cita.estado === 'Atendido' || cita.estado === 'Finalizada') && (
+                            <div className="flex items-center gap-1.5 text-slate-400 text-sm">
+                              <CheckCircle size={14} />
+                              Atención finalizada
+                            </div>
+                          )}
+
+                          {/* Ausente → inasistencia registrada */}
                           {cita.estado === 'Ausente' && (
                             <div className="flex items-center gap-1.5 text-slate-400 text-sm">
                               <XCircle size={14} />

@@ -10,10 +10,21 @@ const POLLING_INTERVAL_MS = 10000; // 10 segundos
 
 // Nombres de estado que llegan desde la API (deben coincidir con la BD)
 const ESTADO = {
-  EN_SALA:  'En sala',
-  AGENDADA: 'Agendada',
-  AUSENTE:  'Ausente',
-  ATENDIDA: 'Atendida',
+  AGENDADA:    'Agendada',
+  EN_SALA:     'En sala',
+  EN_CONSULTA: 'En consulta',
+  ATENDIDA:    'Atendida',   // estado final / "Finalizada"
+  AUSENTE:     'Ausente',
+};
+
+// IDs de estado_cita en el catálogo de la BD
+const ESTADO_ID = {
+  AGENDADA:    1,
+  EN_SALA:     2,
+  AUSENTE:     3,
+  ATENDIDA:    4,
+  // 5 = Cancelada (reservado, sin uso activo)
+  EN_CONSULTA: 6,
 };
 
 // ─────────────────────────────────────────────────────────────
@@ -32,31 +43,48 @@ function getNombrePaciente(cita) {
 
 /**
  * Badge de estado 100% dinámico leído desde cita.estado_cita.nombre.
- * Colores de la línea gráfica del sistema.
+ * Cubre los 4 estados reales de la BD + Ausente.
  */
 function EstadoBadge({ nombreEstado }) {
-  const nombre = nombreEstado || 'Agendada';
+  const nombre = nombreEstado || ESTADO.AGENDADA;
 
+  // ── En sala ──────────────────────────── azul cielo
   if (nombre === ESTADO.EN_SALA) {
     return (
       <span className="inline-flex items-center gap-1 bg-sky-100 text-sky-700 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M20 6L9 17l-5-5" stroke="currentColor" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+          <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
         </svg>
         En sala
       </span>
     );
   }
-  if (nombre === ESTADO.ATENDIDA || nombre === 'Atendido') {
+
+  // ── En consulta ──────────────────────── violeta / índigo
+  if (nombre === ESTADO.EN_CONSULTA) {
+    return (
+      <span className="inline-flex items-center gap-1 bg-violet-100 text-violet-700 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 6L9 17l-5-5"/>
+        </svg>
+        En consulta
+      </span>
+    );
+  }
+
+  // ── Atendida / Finalizada ─────────────── verde esmeralda
+  if (nombre === ESTADO.ATENDIDA || nombre === 'Atendido' || nombre === 'Finalizada') {
     return (
       <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M20 6L9 17l-5-5" stroke="currentColor" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round"/>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M20 6L9 17l-5-5"/>
         </svg>
         Atendida
       </span>
     );
   }
+
+  // ── Ausente ───────────────────────────── gris
   if (nombre === ESTADO.AUSENTE || nombre === 'No se presentó') {
     return (
       <span className="inline-flex items-center gap-1 bg-slate-100 text-slate-500 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
@@ -67,25 +95,39 @@ function EstadoBadge({ nombreEstado }) {
       </span>
     );
   }
-  // Agendada (default)
+
+  // ── Agendada (default) ────────────────── amarillo
   return (
     <span className="inline-flex items-center gap-1 bg-yellow-100 text-yellow-800 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
         <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
       </svg>
-      Agendado
+      Agendada
     </span>
   );
 }
 
 /**
  * Indicador de solo lectura para la columna "Llegada (Sala de Espera)".
- * Refleja el estado de la BD. La Matrona NO puede modificarlo.
+ * Verde pulsante → paciente presente (En sala, En consulta, Atendida).
+ * Gris → paciente aún no ha llegado (Agendada) o ausente.
  */
 function IndicadorLlegada({ nombreEstado }) {
-  const enSala = nombreEstado === ESTADO.EN_SALA;
+  // La paciente ya llegó al establecimiento si superó el estado "Agendada"
+  const yaLlego =
+    nombreEstado === ESTADO.EN_SALA ||
+    nombreEstado === ESTADO.EN_CONSULTA ||
+    nombreEstado === ESTADO.ATENDIDA ||
+    nombreEstado === 'Atendido' ||
+    nombreEstado === 'Finalizada';
 
-  if (enSala) {
+  if (yaLlego) {
+    // Texto contextual según sub-estado
+    const texto =
+      nombreEstado === ESTADO.EN_CONSULTA ? 'En consulta con Matrona'
+      : nombreEstado === ESTADO.ATENDIDA || nombreEstado === 'Atendido' || nombreEstado === 'Finalizada' ? 'Atención finalizada'
+      : 'En sala de espera';
+
     return (
       <div className="inline-flex items-center gap-2">
         {/* Pulso verde animado */}
@@ -94,7 +136,7 @@ function IndicadorLlegada({ nombreEstado }) {
           <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
         </span>
         <span style={{ fontSize: '0.8rem', fontWeight: '600', color: '#059669' }}>
-          En sala de espera
+          {texto}
         </span>
       </div>
     );
@@ -183,10 +225,47 @@ export default function PacientesCitados() {
   };
 
   /**
-   * Iniciar consulta — solo habilitado si la cita está "En sala".
+   * Iniciar consulta — SOLO disponible cuando estado === "En sala".
+   * PATCH → estado "En consulta" (ID 5). Luego navega al formulario clínico.
    */
-  const handleIniciarConsulta = (id) => {
+  const handleIniciarConsulta = async (id) => {
+    try {
+      await apiClient.patch(`/citas/${id}/estado`, { nuevo_estado_id: ESTADO_ID.EN_CONSULTA });
+      // Actualización optimista: badge cambia de inmediato
+      setCitas((prev) =>
+        prev.map((c) =>
+          c.id_cita === id
+            ? { ...c, estado_cita: { ...c.estado_cita, nombre: ESTADO.EN_CONSULTA } }
+            : c
+        )
+      );
+    } catch (err) {
+      console.error('[handleIniciarConsulta] Error al actualizar estado:', err);
+      triggerAlert('⚠️ No se pudo actualizar el estado en la base de datos. Verifique la conexión.');
+    }
     navigate(`/consulta/${id}`);
+  };
+
+  /**
+   * Finalizar consulta — SOLO disponible cuando estado === "En consulta".
+   * PATCH → estado "Atendida" (ID 4). No navega; la fila queda en estado final.
+   */
+  const handleFinalizarConsulta = async (id) => {
+    try {
+      await apiClient.patch(`/citas/${id}/estado`, { nuevo_estado_id: ESTADO_ID.ATENDIDA });
+      // Actualización optimista
+      setCitas((prev) =>
+        prev.map((c) =>
+          c.id_cita === id
+            ? { ...c, estado_cita: { ...c.estado_cita, nombre: ESTADO.ATENDIDA } }
+            : c
+        )
+      );
+      triggerAlert('✅ Atención finalizada correctamente.');
+    } catch (err) {
+      console.error('[handleFinalizarConsulta] Error al actualizar estado:', err);
+      triggerAlert('⚠️ No se pudo finalizar la atención. Verifique la conexión.');
+    }
   };
 
   // ─────────────────────────────────────────────────────────
@@ -283,16 +362,22 @@ export default function PacientesCitados() {
                 </tr>
               ) : (
                 citas.map((cita) => {
-                  // Lee el nombre del estado desde la API (fuente única de verdad)
-                  const nombreEstado  = cita.estado_cita?.nombre ?? 'Agendada';
-                  const enSala        = nombreEstado === ESTADO.EN_SALA;
-                  const isInactive    = nombreEstado === ESTADO.ATENDIDA || nombreEstado === 'Atendido' || nombreEstado === 'No se presentó';
-                  const hora          = cita.hora_cita || '';
-                  const pacienteRut   = cita.paciente?.rut;
+                  // ── Variables derivadas del estado (fuente única: API) ───────
+                  const nombreEstado     = cita.estado_cita?.nombre ?? ESTADO.AGENDADA;
+                  const esAgendada       = nombreEstado === ESTADO.AGENDADA;
+                  const esEnSala         = nombreEstado === ESTADO.EN_SALA;
+                  const esEnConsulta     = nombreEstado === ESTADO.EN_CONSULTA;
+                  const esAtendida       = nombreEstado === ESTADO.ATENDIDA || nombreEstado === 'Atendido' || nombreEstado === 'Finalizada';
+                  const esAusente        = nombreEstado === ESTADO.AUSENTE;
+                  // Fila "inactiva" (atenuada): atención finalizada o ausente
+                  const isInactive       = esAtendida || esAusente;
+
+                  const hora             = cita.hora_cita || '';
+                  const pacienteRut      = cita.paciente?.rut;
                   const contadorLlamados = llamados[cita.id_cita] || 0;
 
                   return (
-                    <tr key={cita.id_cita} style={{ opacity: isInactive ? 0.65 : 1 }}>
+                    <tr key={cita.id_cita} style={{ opacity: isInactive ? 0.6 : 1 }}>
 
                       {/* ── ESTADO (badge dinámico) ─────────────────── */}
                       <td>
@@ -317,8 +402,6 @@ export default function PacientesCitados() {
                       </td>
 
                       {/* ── LLEGADA: indicador solo-lectura ─────────── */}
-                      {/*   ELIMINADO: checkbox interactivo              */}
-                      {/*   NUEVO: reflejo del estado de la BD           */}
                       <td style={{ textAlign: 'center' }}>
                         <IndicadorLlegada nombreEstado={nombreEstado} />
                       </td>
@@ -340,12 +423,12 @@ export default function PacientesCitados() {
                       <td style={{ textAlign: 'right' }}>
                         <div className="action-group" style={{ justifyContent: 'flex-end' }}>
 
-                          {/* Llamar — disponible si la paciente está en sala */}
+                          {/* Botón Llamar — solo disponible en "En sala" */}
                           <button
                             onClick={() => handleLlamar(cita.id_cita)}
-                            disabled={!enSala || isInactive}
+                            disabled={!esEnSala}
                             className="btn-action btn-action-secondary"
-                            title={enSala ? 'Llamar paciente por altavoz' : 'La paciente aún no está en sala'}
+                            title={esEnSala ? 'Llamar paciente por altavoz' : 'La paciente aún no está en sala'}
                           >
                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
@@ -356,31 +439,75 @@ export default function PacientesCitados() {
                           </button>
 
                           {/*
-                            "Iniciar consulta" — SOLO habilitado si la paciente
-                            está en sala ("En sala"). Si está "Agendada" (no llegó),
-                            el botón aparece deshabilitado y visualmente gris.
+                            Botón de acción principal — cambia según el estado:
+                            · Agendada    → deshabilitado, gris
+                            · En sala     → azul  "Iniciar consulta"  → PATCH ID 5
+                            · En consulta → ámbar "Finalizar consulta"→ PATCH ID 4
+                            · Atendida    → deshabilitado, gris "Atención finalizada"
                           */}
-                          <button
-                            onClick={() => handleIniciarConsulta(cita.id_cita)}
-                            disabled={!enSala || isInactive}
-                            className="btn-action btn-action-primary"
-                            title={
-                              enSala
-                                ? 'Comenzar atención clínica'
-                                : 'Disponible solo cuando la paciente esté en sala de espera'
-                            }
-                            style={
-                              !enSala && !isInactive
-                                ? {
-                                    opacity: 0.45,
-                                    cursor: 'not-allowed',
-                                    filter: 'grayscale(1)',
-                                  }
-                                : {}
-                            }
-                          >
-                            <span>Iniciar consulta</span>
-                          </button>
+
+                          {/* AGENDADA: deshabilitado */}
+                          {esAgendada && (
+                            <button
+                              disabled
+                              className="btn-action btn-action-primary"
+                              style={{ opacity: 0.4, cursor: 'not-allowed', filter: 'grayscale(1)' }}
+                              title="Disponible solo cuando la paciente esté en sala de espera"
+                            >
+                              <span>Iniciar consulta</span>
+                            </button>
+                          )}
+
+                          {/* EN SALA: azul → inicia consulta */}
+                          {esEnSala && (
+                            <button
+                              onClick={() => handleIniciarConsulta(cita.id_cita)}
+                              className="btn-action btn-action-primary"
+                              title="Iniciar atención clínica"
+                            >
+                              <span>Iniciar consulta</span>
+                            </button>
+                          )}
+
+                          {/* EN CONSULTA: ámbar → finaliza consulta */}
+                          {esEnConsulta && (
+                            <button
+                              onClick={() => handleFinalizarConsulta(cita.id_cita)}
+                              className="btn-action"
+                              style={{
+                                backgroundColor: '#d97706',
+                                color: '#fff',
+                                border: 'none',
+                              }}
+                              title="Finalizar atención y cerrar consulta"
+                            >
+                              <span>Finalizar consulta</span>
+                            </button>
+                          )}
+
+                          {/* ATENDIDA: deshabilitado — estado final */}
+                          {esAtendida && (
+                            <button
+                              disabled
+                              className="btn-action"
+                              style={{
+                                opacity: 0.5,
+                                cursor: 'not-allowed',
+                                backgroundColor: '#e2e8f0',
+                                color: '#64748b',
+                                border: 'none',
+                              }}
+                            >
+                              <span>Atención finalizada</span>
+                            </button>
+                          )}
+
+                          {/* AUSENTE: sin botón de acción clínica */}
+                          {esAusente && (
+                            <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
+                              Inasistente
+                            </span>
+                          )}
 
                         </div>
                       </td>

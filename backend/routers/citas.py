@@ -136,11 +136,12 @@ def actualizar_estado_cita(
         { "nuevo_estado_id": 2 }
 
     IDs del catálogo estado_cita:
-        1 → Agendada
-        2 → En sala
-        3 → Ausente
-        4 → Atendida
-        5 → Cancelada
+        1 → Agendada      (estado inicial al crear la cita)
+        2 → En sala       (Secretaria confirma llegada del paciente)
+        3 → Ausente       (Secretaria marca inasistencia)
+        4 → Atendida      (Matrona finaliza la consulta)
+        5 → Cancelada     (reservado — sin uso activo aún)
+        6 → En consulta   (Matrona inicia la consulta)
     """
     # 1. Buscar la cita
     cita = db.query(models.Cita).filter(models.Cita.id_cita == id_cita).first()
