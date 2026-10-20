@@ -4,6 +4,8 @@ import Home from './pages/Home';
 import PacientesCitados from './pages/PacientesCitados';
 import BuscarPacientes from './pages/BuscarPacientes';
 import ConsultaClinica from './pages/ConsultaClinica';
+import FichaDemografica from './pages/FichaDemografica';
+import HistorialMedico from './pages/HistorialMedico';
 import RecepcionSecretaria from './pages/RecepcionSecretaria';
 import Login from './pages/Login';
 import AdminLayout from './mockups-portafolio/AdminLayout';
@@ -31,7 +33,13 @@ function App() {
           <Route index element={<Home />} />
           <Route path="citados" element={<PacientesCitados />} />
           <Route path="buscar" element={<BuscarPacientes />} />
+          <Route path="pacientes/:idPaciente/demografia" element={<FichaDemografica />} />
+          <Route path="pacientes/:idPaciente/demografico" element={<FichaDemografica />} />
+          <Route path="pacientes/:idPaciente/ficha" element={<FichaDemografica />} />
+          <Route path="pacientes/:idPaciente/historial" element={<HistorialMedico />} />
           <Route path="consulta/:idPaciente" element={<ConsultaClinica />} />
+          <Route path="consulta/cita/:id_cita" element={<ConsultaClinica />} />
+          <Route path="ficha/:id_cita" element={<ConsultaClinica />} />
           <Route path="recepcion" element={<RecepcionSecretaria />} />
         </Route>
 
@@ -52,4 +60,3 @@ function App() {
 }
 
 export default App;
-

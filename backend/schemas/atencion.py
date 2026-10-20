@@ -10,13 +10,15 @@ from pydantic import BaseModel, ConfigDict
 
 
 class AtencionBase(BaseModel):
-    id_cita:              int
-    motivo_consulta:      str
-    anamnesis_actual:     str
+    id_cita:               int
+    motivo_consulta:       str | None = None
+    anamnesis_actual:      str | None = None
     diagnostico_principal: str
-    derivaciones:         str | None = None
-    ordenes_examen:       str | None = None
-    receta_medica:        str | None = None  # Campo legacy (texto libre)
+    derivaciones:          str | None = None
+    ordenes_examen:        str | None = None
+    receta_medica:         str | None = None  # Campo legacy (texto libre)
+
+    model_config = ConfigDict(from_attributes=True, extra="ignore")
 
 
 class AtencionCreate(AtencionBase):
@@ -30,4 +32,5 @@ class AtencionResponse(AtencionBase):
     sincronizado_nube: bool          = False
     fecha_registro:    datetime | None = None
 
-    model_config = ConfigDict(from_attributes=True)
+    model_config = ConfigDict(from_attributes=True, extra="ignore")
+

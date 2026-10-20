@@ -1,85 +1,66 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { initialPatients } from '../data/mockPatients';
 import { apiClient } from '../api/axiosConfig';
+import { calcularEdad } from '../utils/dateUtils';
 
 const PLANTILLAS_ANAMNESIS = {
   ingreso_maternal: "Gestante acude a control.\n- Antecedentes Mórbidos: \n- Antecedentes Quirúrgicos: \n- Hábitos: \n- Alergias: \n- Fármacos: ",
   control_ginecologico: "Paciente acude a control ginecológico.\n- FUR: \n- MAC actual: \n- PAP: \n- Mamografía: "
 };
 
-export default function ConsultaClinica() {
+// ID del catálogo estado_cita para "Atendida" en la BD
+const ESTADO_ID_ATENDIDA = 4;
 
-  const { idPaciente } = useParams();
+export default function ConsultaClinica(props) {
+  // Extracción del id_cita desde la URL (o props)
+  const { idPaciente, id_cita, idCita: paramIdCita } = useParams();
+  const idCitaActual = props?.id_cita || props?.idCita || id_cita || paramIdCita || idPaciente;
   const navigate = useNavigate();
 
-  // State for API POST Submission
-  const [estadoEnvio, setEstadoEnvio] = useState('idle');
+  // Estados de carga de datos de la cita real desde la API
+  const [cita, setCita] = useState(null);
+  const [cargandoCita, setCargandoCita] = useState(true);
+  const [errorCita, setErrorCita] = useState(null);
 
-  // Patient Info Loading
-  const [patient] = useState(() => {
-    const stored = localStorage.getItem('cesfam_patients');
-    const list = stored ? JSON.parse(stored) : initialPatients;
-    const found = list.find(p => p.id === idPaciente);
+  // Estado para el envío de la atención clínica a la API
+  const [estadoEnvio, setEstadoEnvio] = useState('idle'); // 'idle' | 'cargando' | 'exito' | 'error'
 
-    if (found) {
-      return {
-        ...found,
-        prevision: found.prevision || 'FONASA B'
-      };
-    }
-    return {
-      id: idPaciente,
-      rut: '19.456.789-k',
-      nombre: 'Paciente de Simulación',
-      edad: 28,
-      prevision: 'FONASA B',
-      motivo: 'Control Prenatal'
-    };
-  });
-
-  // Chronometer / Timer
+  // Cronómetro de tiempo en consulta
   const [seconds, setSeconds] = useState(0);
 
-  // Tabs Management
+  // Pestaña activa (4 pestañas)
   const [activeTab, setActiveTab] = useState('anamnesis');
 
-  // Form Fields State
-  const [motivoConsulta, setMotivoConsulta] = useState(() => {
-    const stored = localStorage.getItem('cesfam_patients');
-    const list = stored ? JSON.parse(stored) : initialPatients;
-    const found = list.find(p => p.id === idPaciente);
-    return found ? (found.motivo || '') : 'Control Prenatal';
-  });
+  // ── ESTADOS DEL FORMULARIO DE LAS 4 PESTAÑAS ──────────────────────────────
+  // Pestaña 1: Motivo y Anamnesis
+  const [motivoConsulta, setMotivoConsulta] = useState('Control Prenatal');
   const [anamnesisActual, setAnamnesisActual] = useState('');
 
-
-  // Signos Vitales & Antropometría
+  // Pestaña 2: Signos Vitales y Antropometría
   const [sistolica, setSistolica] = useState('');
   const [diastolica, setDiastolica] = useState('');
   const [peso, setPeso] = useState('');
   const [talla, setTalla] = useState('');
   const [frecuenciaCardiaca, setFrecuenciaCardiaca] = useState('');
 
-  // Evaluación Obstétrica
+  // Pestaña 3: Evaluación Obstétrica y Examen Físico
   const [alturaUterina, setAlturaUterina] = useState('');
   const [focoFetal, setFocoFetal] = useState('No aplica');
   const [movimientosFetales, setMovimientosFetales] = useState('No aplica');
   const [examenMamas, setExamenMamas] = useState('No realizado');
   const [evaluacionFisica, setEvaluacionFisica] = useState('');
 
-  // Diagnóstico & Plan
+  // Pestaña 4: Diagnóstico y Planificación
   const [diagnostico, setDiagnostico] = useState('');
   const [planTratamiento, setPlanTratamiento] = useState('');
   const [recetaMedica, setRecetaMedica] = useState('');
   const [ordenesExamen, setOrdenesExamen] = useState('');
   const [derivaciones, setDerivaciones] = useState('');
 
-  // Modal de Impresión
+  // Modal de Confirmación de Impresión
   const [mostrarModalImpresion, setMostrarModalImpresion] = useState(false);
 
-
-  // Lab Exams Modal
+  // Modal de Exámenes de Laboratorio
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedExams, setSelectedExams] = useState({
     hemograma: false,
@@ -92,10 +73,10 @@ export default function ConsultaClinica() {
   });
   const [requestedExamsSummary, setRequestedExamsSummary] = useState('');
 
-  // Toast Alerts
+  // Mensaje flotante Toast
   const [toastMessage, setToastMessage] = useState('');
 
-  // Stopwatch timer interval
+  // Temporizador de consulta
   useEffect(() => {
     const interval = setInterval(() => {
       setSeconds(s => s + 1);
@@ -109,13 +90,13 @@ export default function ConsultaClinica() {
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   };
 
-  // BMI (IMC) Calculation
+  // Cálculo de IMC (Índice de Masa Corporal)
   const calculateIMC = () => {
     const p = parseFloat(peso);
-    const t = parseFloat(talla) / 100; // cm to m
+    const t = parseFloat(talla) / 100; // cm a m
     if (p > 0 && t > 0) {
-      const imc = p / (t * t);
-      return imc.toFixed(1);
+      const imcVal = p / (t * t);
+      return imcVal.toFixed(1);
     }
     return null;
   };
@@ -132,7 +113,6 @@ export default function ConsultaClinica() {
   const imc = calculateIMC();
   const imcClass = getIMCClassification(imc);
 
-  // Toast display trigger
   const triggerToast = (message) => {
     setToastMessage(message);
     setTimeout(() => {
@@ -140,58 +120,173 @@ export default function ConsultaClinica() {
     }, 5000);
   };
 
-  // Action: Guardar Borrador
+  // Acción: Guardar Borrador
   const handleSaveBorrador = () => {
     triggerToast('💾 Borrador guardado localmente a las ' + new Date().toLocaleTimeString('es-CL'));
   };
 
-  // Action: Guardar Atención Clínica vía API POST /atenciones/
-  const guardarAtencionClinica = async (e) => {
+  // ── Cargar datos reales de la cita desde GET /citas/{id_cita} ─────────
+  useEffect(() => {
+    let isMounted = true;
+
+    const cargarDatosCita = async () => {
+      if (!idCitaActual) {
+        setCargandoCita(false);
+        setErrorCita('No se especificó un ID de cita válido.');
+        return;
+      }
+
+      setCargandoCita(true);
+      setErrorCita(null);
+
+      try {
+        const response = await apiClient.get(`/citas/${idCitaActual}`);
+        if (isMounted) {
+          setCita(response.data);
+        }
+      } catch (err) {
+        console.error('[ConsultaClinica] Error al obtener la cita médica:', err);
+        if (isMounted) {
+          setErrorCita(
+            err.response?.status === 404
+              ? `La cita N° ${idCitaActual} no fue encontrada en la base de datos.`
+              : 'Error al conectar con el servidor para obtener los datos de la cita.'
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setCargandoCita(false);
+        }
+      }
+    };
+
+    cargarDatosCita();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [idCitaActual]);
+
+  // Datos del paciente real extraídos de la cita
+  const paciente = cita?.paciente;
+  const nombrePaciente = paciente
+    ? `${paciente.nombres} ${paciente.apellidos}`
+    : (cargandoCita ? 'Cargando paciente...' : 'Paciente no asignado');
+  const rutPaciente = paciente?.rut || '--';
+  const edadPaciente = calcularEdad(paciente?.fecha_nacimiento);
+  const previsionPaciente = paciente?.prevision?.nombre || 'FONASA';
+
+  // ── Acción: Finalizar Atención Médica (Envío Formulario y cambio de estado) ──
+  const finalizarAtencion = async (e) => {
     if (e) e.preventDefault();
 
+    if (!idCitaActual) {
+      alert('Error: No se ha encontrado el identificador de la cita.');
+      return;
+    }
+
     if (!diagnostico.trim()) {
-      alert('Por favor, ingrese un Diagnóstico o evolución antes de finalizar la atención.');
+      alert('Por favor, ingrese un Diagnóstico o evolución clínica antes de finalizar la atención.');
       setActiveTab('plan');
       return;
     }
 
     setEstadoEnvio('cargando');
 
+    // Consolidación de Signos Vitales ingresados en la pestaña 2
+    const resumenSignosVitales = [
+      sistolica && diastolica ? `PA: ${sistolica}/${diastolica} mmHg` : null,
+      frecuenciaCardiaca ? `FC: ${frecuenciaCardiaca} lpm` : null,
+      peso ? `Peso: ${peso} kg` : null,
+      talla ? `Talla: ${talla} cm` : null,
+      imc ? `IMC: ${imc} kg/m² (${imcClass?.text || ''})` : null,
+    ].filter(Boolean).join(' | ');
+
+    // Consolidación del Examen Físico ingresado en la pestaña 3
+    const resumenExamenFisico = [
+      alturaUterina ? `AU: ${alturaUterina} cm` : null,
+      examenMamas && examenMamas !== 'No realizado' ? `Mamas: ${examenMamas}` : null,
+      focoFetal && focoFetal !== 'No aplica' ? `FCF: ${focoFetal}` : null,
+      movimientosFetales && movimientosFetales !== 'No aplica' ? `Mov. Fetales: ${movimientosFetales}` : null,
+      evaluacionFisica ? `Detalle: ${evaluacionFisica}` : null,
+    ].filter(Boolean).join(' | ');
+
+    // Texto de Anamnesis integrado con Signos Vitales y Examen Físico
+    let anamnesisConsolidada = anamnesisActual || '';
+    if (resumenSignosVitales) {
+      anamnesisConsolidada += `\n\n[SIGNOS VITALES]\n${resumenSignosVitales}`;
+    }
+    if (resumenExamenFisico) {
+      anamnesisConsolidada += `\n\n[EXAMEN FÍSICO]\n${resumenExamenFisico}`;
+    }
+
+    // Consolidación de Recetas e Indicaciones de Tratamiento
+    const recetaConsolidada = [
+      recetaMedica ? `Prescripción: ${recetaMedica}` : null,
+      planTratamiento ? `Indicaciones: ${planTratamiento}` : null,
+    ].filter(Boolean).join('\n') || null;
+
+    // Consolidación de Órdenes de Exámenes y Laboratorios solicitados
+    const examenesConsolidados = [
+      ordenesExamen || null,
+      requestedExamsSummary || null,
+    ].filter(Boolean).join('\n') || null;
+
+    // Objeto JSON con id_cita obligatorio y campos clínicos
     const payload = {
-      id_cita: parseInt(idPaciente, 10) || 1,
-      motivo_consulta: motivoConsulta || 'Consulta médica',
-      anamnesis_actual: anamnesisActual || 'Sin anamnesis detallada',
-      diagnostico_principal: diagnostico,
-      receta_medica: recetaMedica || null,
-      ordenes_examen: ordenesExamen || null,
-      derivaciones: derivaciones || null
+      id_cita: parseInt(idCitaActual, 10),
+      motivo_consulta: motivoConsulta.trim() || 'Control Prenatal',
+      anamnesis_actual: anamnesisConsolidada.trim() || 'Sin anamnesis detallada',
+      diagnostico_principal: diagnostico.trim(),
+      derivaciones: derivaciones.trim() || null,
+      ordenes_examen: examenesConsolidados,
+      receta_medica: recetaConsolidada,
     };
 
     try {
-      await apiClient.post('/atenciones/', payload);
-      setEstadoEnvio('exito');
+      // 1. Guardar la atención en la base de datos vía POST /atenciones/
+      const postResponse = await apiClient.post('/atenciones/', payload);
 
-      // Actualizar localStorage para sincronización local
-      const stored = localStorage.getItem('cesfam_patients');
-      const list = stored ? JSON.parse(stored) : initialPatients;
-      const updated = list.map(p => {
-        if (p.id === idPaciente) {
-          return { ...p, estado: 'Atendido', llegada: true };
+      if (postResponse.status === 200 || postResponse.status === 201) {
+        // 2. Cambiar el estado de la cita a "Atendida" (ID 4) vía PATCH /citas/{id_cita}/estado
+        await apiClient.patch(`/citas/${idCitaActual}/estado`, {
+          nuevo_estado_id: ESTADO_ID_ATENDIDA,
+        });
+
+        setEstadoEnvio('exito');
+        triggerToast('✅ Atención clínica guardada y cita actualizada a "Atendida".');
+
+        // Sincronizar almacenamiento local si existe
+        try {
+          const stored = localStorage.getItem('cesfam_patients');
+          if (stored) {
+            const list = JSON.parse(stored);
+            const updated = list.map((p) => {
+              if (String(p.id) === String(idCitaActual)) {
+                return { ...p, estado: 'Atendida', llegada: true };
+              }
+              return p;
+            });
+            localStorage.setItem('cesfam_patients', JSON.stringify(updated));
+          }
+        } catch {
+          // ignore
         }
-        return p;
-      });
-      localStorage.setItem('cesfam_patients', JSON.stringify(updated));
 
-      // Mostrar modal de confirmación de impresión
-      setMostrarModalImpresion(true);
+        // Abrir modal de confirmación de impresión
+        setMostrarModalImpresion(true);
+      }
     } catch (err) {
-
-      console.error('Error al enviar la atención clínica a la API:', err);
+      console.error('[ConsultaClinica] Error al finalizar atención:', err);
       setEstadoEnvio('error');
+      const mensajeError =
+        err.response?.data?.detail ||
+        'Error al guardar la atención clínica en el servidor. Intente nuevamente.';
+      triggerToast(`✕ ${mensajeError}`);
     }
   };
 
-  // Modal: Confirm Exams
+  // Modal: Confirmación de Exámenes
   const handleConfirmExams = () => {
     const list = [];
     if (selectedExams.hemograma) list.push('Hemograma');
@@ -224,28 +319,57 @@ export default function ConsultaClinica() {
     });
   };
 
-  if (!patient) {
-    return <div style={{ padding: '2rem', textAlign: 'center' }}>Cargando datos del paciente...</div>;
+  // Pantalla de carga mientras se obtienen los datos de la cita
+  if (cargandoCita) {
+    return (
+      <div style={{ padding: '4rem 2rem', textAlign: 'center', color: 'var(--primary-dark)' }}>
+        <div style={{ fontSize: '1.2rem', fontWeight: '600', marginBottom: '0.5rem' }}>
+          Cargando datos de la paciente y cita médica...
+        </div>
+        <div style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+          Conectando con el servidor CESFAM...
+        </div>
+      </div>
+    );
+  }
+
+  // Pantalla de error si la cita no existe
+  if (errorCita && !cita) {
+    return (
+      <div style={{ padding: '3rem 2rem', maxWidth: '600px', margin: '2rem auto', textAlign: 'center' }}>
+        <div style={{ padding: '1.5rem', backgroundColor: '#fee2e2', border: '1px solid #f87171', borderRadius: '8px', color: '#b91c1c' }}>
+          <h3 style={{ margin: '0 0 0.5rem 0', fontWeight: '700' }}>Error al cargar la cita médica</h3>
+          <p style={{ margin: '0 0 1.25rem 0', fontSize: '0.9rem' }}>{errorCita}</p>
+          <Link to="/citados" className="btn-action btn-action-primary" style={{ display: 'inline-block', textDecoration: 'none' }}>
+            Volver a Pacientes Citados
+          </Link>
+        </div>
+      </div>
+    );
   }
 
   return (
     <div className="consulta-container" style={{ position: 'relative' }}>
-      {/* Sticky Patient Summary Header */}
+      {/* ── Cabecera Dinámica del Paciente Real ───────────────────── */}
       <div className="consultation-sticky-header">
         <div className="patient-brief">
           <div className="patient-brief-item">
             <strong>Paciente:</strong>
-            <span style={{ fontWeight: '700', fontSize: '1rem', color: 'var(--primary-dark)' }}>{patient.nombre}</span>
+            <span style={{ fontWeight: '700', fontSize: '1rem', color: 'var(--primary-dark)' }}>
+              {nombrePaciente}
+            </span>
           </div>
           <div className="patient-brief-item">
-            <strong>RUT:</strong> {patient.rut}
+            <strong>RUT:</strong> {rutPaciente}
           </div>
           <div className="patient-brief-item">
-            <strong>Edad:</strong> {patient.edad} años
+            <strong>Edad:</strong> {edadPaciente !== '--' ? edadPaciente : '--'}
           </div>
           <div className="patient-brief-item">
             <strong>Previsión:</strong> 
-            <span className="badge badge-success" style={{ fontSize: '0.7rem', verticalAlign: 'middle', marginLeft: '0.25rem' }}>{patient.prevision}</span>
+            <span className="badge badge-success" style={{ fontSize: '0.7rem', verticalAlign: 'middle', marginLeft: '0.25rem' }}>
+              {previsionPaciente}
+            </span>
           </div>
         </div>
 
@@ -258,7 +382,7 @@ export default function ConsultaClinica() {
         </div>
       </div>
 
-      {/* Dynamic Portal Toast Notifications */}
+      {/* Alertas Toast */}
       {toastMessage && (
         <div className="alert-banner" style={{ backgroundColor: 'var(--primary-light)', border: '1px solid rgba(14,165,233,0.3)', color: 'var(--primary-dark)' }}>
           <span>{toastMessage}</span>
@@ -266,7 +390,7 @@ export default function ConsultaClinica() {
         </div>
       )}
 
-      {/* Main Tabs Navigation */}
+      {/* Navegación de Pestañas */}
       <div className="tabs-navigation">
         <button 
           onClick={() => setActiveTab('anamnesis')} 
@@ -294,8 +418,9 @@ export default function ConsultaClinica() {
         </button>
       </div>
 
-      {/* Tab Contents */}
+      {/* Contenidos de las Pestañas */}
       <div className="consultation-card">
+        {/* PESTAÑA 1: Motivo y Anamnesis */}
         {activeTab === 'anamnesis' && (
           <div className="tab-pane">
             <h2 className="card-title" style={{ marginBottom: '1.5rem', fontSize: '1.25rem' }}>Anamnesis e Ingreso de Datos</h2>
@@ -341,11 +466,11 @@ export default function ConsultaClinica() {
                   onChange={(e) => setAnamnesisActual(e.target.value)}
                 />
               </div>
-
             </div>
           </div>
         )}
 
+        {/* PESTAÑA 2: Signos Vitales y Biometría */}
         {activeTab === 'signos' && (
           <div className="tab-pane">
             <h2 className="card-title" style={{ marginBottom: '1.5rem', fontSize: '1.25rem' }}>Signos Vitales y Parámetros Antropométricos</h2>
@@ -433,6 +558,7 @@ export default function ConsultaClinica() {
           </div>
         )}
 
+        {/* PESTAÑA 3: Examen Físico Obstétrico */}
         {activeTab === 'evaluacion' && (
           <div className="tab-pane">
             <h2 className="card-title" style={{ marginBottom: '1.5rem', fontSize: '1.25rem' }}>Evaluación y Examen Físico Especializado</h2>
@@ -514,6 +640,7 @@ export default function ConsultaClinica() {
           </div>
         )}
 
+        {/* PESTAÑA 4: Diagnóstico y Planificación */}
         {activeTab === 'plan' && (
           <div className="tab-pane">
             <h2 className="card-title" style={{ marginBottom: '1.5rem', fontSize: '1.25rem' }}>Evolución Diagnóstica, Indicaciones y Exámenes</h2>
@@ -580,7 +707,6 @@ export default function ConsultaClinica() {
                 />
               </div>
 
-
               <div className="form-group" style={{ backgroundColor: '#f8fafc', padding: '1.25rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
                   <div>
@@ -610,7 +736,7 @@ export default function ConsultaClinica() {
           </div>
         )}
 
-        {/* Buttons Actions Footer */}
+        {/* Botones de Acción del Formulario */}
         <div className="form-actions-footer" style={{ flexDirection: 'column', alignItems: 'flex-end', gap: '0.5rem' }}>
           <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
             <Link to="/citados" className="btn-back" style={{ margin: 0 }}>
@@ -626,7 +752,7 @@ export default function ConsultaClinica() {
             </button>
             <button 
               type="button" 
-              onClick={guardarAtencionClinica} 
+              onClick={finalizarAtencion} 
               disabled={estadoEnvio === 'cargando'}
               className="btn-action btn-action-primary"
               style={{ 
@@ -638,13 +764,13 @@ export default function ConsultaClinica() {
                 cursor: estadoEnvio === 'cargando' ? 'not-allowed' : 'pointer'
               }}
             >
-              {estadoEnvio === 'cargando' ? 'Guardando...' : 'Finalizar Atención'}
+              {estadoEnvio === 'cargando' ? 'Guardando Atención...' : 'Finalizar Atención'}
             </button>
           </div>
 
           {estadoEnvio === 'exito' && (
             <div style={{ fontSize: '0.85rem', color: '#16a34a', fontWeight: '600', marginTop: '0.25rem' }}>
-              ✓ Atención clínica registrada exitosamente. Redirigiendo...
+              ✓ Atención clínica registrada exitosamente. Cita marcada como Atendida.
             </div>
           )}
 
@@ -656,7 +782,7 @@ export default function ConsultaClinica() {
         </div>
       </div>
 
-      {/* Simulated Lab Exams Modal */}
+      {/* Modal de Selección de Exámenes de Laboratorio */}
       {isModalOpen && (
         <div className="modal-overlay" onClick={() => setIsModalOpen(false)}>
           <div className="modal-container" onClick={(e) => e.stopPropagation()}>
@@ -781,19 +907,20 @@ export default function ConsultaClinica() {
         </div>
       )}
 
-      {/* Modal de Confirmación de Impresión */}
+      {/* Modal de Confirmación de Impresión y Retorno al Panel */}
       {mostrarModalImpresion && (
-
         <div className="modal-overlay">
           <div className="modal-container" style={{ maxWidth: '480px', textAlign: 'center' }}>
             <div className="modal-header" style={{ justifyContent: 'center' }}>
               <h3 className="modal-title" style={{ fontSize: '1.2rem', color: 'var(--primary-dark)' }}>
-                Atención Finalizada
+                Atención Finalizada con Éxito
               </h3>
             </div>
             <div className="modal-body" style={{ padding: '1.5rem 1rem' }}>
               <p style={{ fontSize: '0.95rem', color: 'var(--text-main)', margin: 0, lineHeight: '1.5' }}>
-                ¿Desea imprimir los documentos generados (Receta, Órdenes, Derivaciones)?
+                La atención clínica ha sido registrada en el sistema y la cita fue marcada como <strong>Atendida</strong>.
+                <br /><br />
+                ¿Desea imprimir los documentos generados (Receta, Órdenes, Derivaciones) antes de volver al panel?
               </p>
             </div>
             <div className="modal-footer" style={{ justifyContent: 'center', gap: '0.75rem' }}>
@@ -803,7 +930,7 @@ export default function ConsultaClinica() {
                 style={{ margin: 0, fontSize: '0.85rem', padding: '0.5rem 1.25rem' }}
                 onClick={() => navigate('/citados')}
               >
-                No, Volver
+                Volver a Pacientes Citados
               </button>
               <button 
                 type="button" 
@@ -814,7 +941,7 @@ export default function ConsultaClinica() {
                   navigate('/citados');
                 }}
               >
-                Sí, Imprimir
+                Sí, Imprimir y Volver
               </button>
             </div>
           </div>
@@ -823,4 +950,3 @@ export default function ConsultaClinica() {
     </div>
   );
 }
-

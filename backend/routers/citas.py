@@ -44,18 +44,23 @@ def _query_con_relaciones(db: Session):
     """
     return (
         db.query(models.Cita)
-        .outerjoin(models.Cita.estado_cita)          # LEFT OUTER JOIN estado_cita
+        .outerjoin(models.Cita.estado_cita)           # LEFT OUTER JOIN estado_cita
         .outerjoin(models.Cita.paciente)              # LEFT OUTER JOIN paciente
-        .outerjoin(paciente_models.Paciente.sector)   # LEFT OUTER JOIN sector
-        .outerjoin(models.Cita.profesional)           # LEFT OUTER JOIN profesional
+        .outerjoin(paciente_models.Paciente.sector)    # LEFT OUTER JOIN sector
+        .outerjoin(paciente_models.Paciente.prevision) # LEFT OUTER JOIN prevision
+        .outerjoin(models.Cita.profesional)            # LEFT OUTER JOIN profesional
         .options(
             contains_eager(models.Cita.estado_cita),
             contains_eager(models.Cita.paciente).contains_eager(
                 paciente_models.Paciente.sector
             ),
+            contains_eager(models.Cita.paciente).contains_eager(
+                paciente_models.Paciente.prevision
+            ),
             contains_eager(models.Cita.profesional),
         )
     )
+
 
 
 # ── POST /citas/ ─────────────────────────────────────────────────────────────
@@ -121,9 +126,31 @@ def obtener_citas(
     return citas
 
 
+# ── GET /citas/{id_cita} ─────────────────────────────────────────────────────
+
+@router.get("/{id_cita}", response_model=schemas.CitaResponse)
+def obtener_cita(id_cita: int, db: Session = Depends(get_db)):
+    """
+    Retorna los datos de una cita médica específica por su ID,
+    incluyendo paciente, profesional y estado.
+    """
+    cita = (
+        _query_con_relaciones(db)
+        .filter(models.Cita.id_cita == id_cita)
+        .first()
+    )
+    if not cita:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Cita con ID {id_cita} no encontrada.",
+        )
+    return cita
+
+
 # ── PATCH /citas/{id_cita}/estado ────────────────────────────────────────────
 
 @router.patch("/{id_cita}/estado", response_model=schemas.CitaResponse)
+
 def actualizar_estado_cita(
     id_cita: int,
     body: schemas.ActualizarEstadoCita,

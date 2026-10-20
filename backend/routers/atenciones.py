@@ -40,10 +40,10 @@ def crear_atencion(atencion: AtencionCreate, db: Session = Depends(get_db)) -> A
         diagnostico_principal=atencion.diagnostico_principal,
         derivaciones=atencion.derivaciones,
         ordenes_examen=atencion.ordenes_examen,
-        receta_medica=atencion.receta_medica
+        receta_medica=atencion.receta_medica,
+        sincronizado_nube=True,
     )
 
-    
     db.add(nueva_atencion)
     db.commit()
     db.refresh(nueva_atencion)
@@ -57,3 +57,30 @@ def obtener_atenciones(db: Session = Depends(get_db)) -> list[AtencionClinica]:
     """
     atenciones = db.query(AtencionClinica).all()
     return atenciones  # type: ignore
+
+@router.get("/cita/{id_cita}", response_model=AtencionResponse)
+def obtener_atencion_por_cita(id_cita: int, db: Session = Depends(get_db)) -> AtencionClinica:
+    """
+    Retorna la atención clínica asociada a una cita específica.
+    """
+    atencion = db.query(AtencionClinica).filter(AtencionClinica.id_cita == id_cita).first()
+    if not atencion:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"No se encontró atención clínica para la cita {id_cita}."
+        )
+    return atencion
+
+@router.get("/{id_atencion}", response_model=AtencionResponse)
+def obtener_atencion_por_id(id_atencion: int, db: Session = Depends(get_db)) -> AtencionClinica:
+    """
+    Retorna una atención clínica específica por su ID.
+    """
+    atencion = db.query(AtencionClinica).filter(AtencionClinica.id_atencion == id_atencion).first()
+    if not atencion:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Atención clínica con ID {id_atencion} no encontrada."
+        )
+    return atencion
+
