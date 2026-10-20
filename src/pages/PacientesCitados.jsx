@@ -8,23 +8,29 @@ import { apiClient } from '../api/axiosConfig';
 
 const POLLING_INTERVAL_MS = 10000; // 10 segundos
 
-// Nombres de estado que llegan desde la API (deben coincidir con la BD)
+// Nombres de estado que llegan desde la API (deben coincidir con la BD y vistas)
 const ESTADO = {
-  AGENDADA:    'Agendada',
-  EN_SALA:     'En sala',
-  EN_CONSULTA: 'En consulta',
-  ATENDIDA:    'Atendida',   // estado final / "Finalizada"
-  AUSENTE:     'Ausente',
+  AGENDADA:     'Agendada',
+  RECEPCIONADA: 'Recepcionada',
+  EN_SALA:      'En sala',
+  EN_CONSULTA:  'En consulta',
+  ATENDIDA:     'Atendida',   // estado final / "Finalizada"
+  NO_ASISTE:    'No asiste',
+  AUSENTE:      'Ausente',
+  ANULADA:      'Anulada',
 };
 
-// IDs de estado_cita en el catálogo de la BD
+// IDs de estado_cita según el catálogo real de la BD:
+// 1: Agendada, 2: Recepcionada/En Sala, 3: En consulta, 4: Atendida, 5: No asiste, 6: Anulada
 const ESTADO_ID = {
-  AGENDADA:    1,
-  EN_SALA:     2,
-  AUSENTE:     3,
-  ATENDIDA:    4,
-  // 5 = Cancelada (reservado, sin uso activo)
-  EN_CONSULTA: 6,
+  AGENDADA:     1,
+  RECEPCIONADA: 2,
+  EN_SALA:      2,
+  EN_CONSULTA:  3, // Corregido: antes tenía 6
+  ATENDIDA:     4,
+  NO_ASISTE:    5, // Corregido: antes tenía 3
+  AUSENTE:      5,
+  ANULADA:      6,
 };
 
 // ─────────────────────────────────────────────────────────────
@@ -42,14 +48,37 @@ function getNombrePaciente(cita) {
 // ─────────────────────────────────────────────────────────────
 
 /**
- * Badge de estado 100% dinámico leído desde cita.estado_cita.nombre.
- * Cubre los 4 estados reales de la BD + Ausente.
+ * Badge de estado dinámico leído desde cita.estado_cita.nombre e id_estado_cita.
+ * Reconoce tanto 'Recepcionada' como 'En sala' (ID 2).
  */
-function EstadoBadge({ nombreEstado }) {
-  const nombre = nombreEstado || ESTADO.AGENDADA;
+function EstadoBadge({ nombreEstado, idEstado }) {
+  const esEnSala =
+    idEstado === 2 ||
+    nombreEstado === ESTADO.EN_SALA ||
+    nombreEstado === ESTADO.RECEPCIONADA;
 
-  // ── En sala ──────────────────────────── azul cielo
-  if (nombre === ESTADO.EN_SALA) {
+  const esEnConsulta =
+    idEstado === 3 ||
+    nombreEstado === ESTADO.EN_CONSULTA;
+
+  const esAtendida =
+    idEstado === 4 ||
+    nombreEstado === ESTADO.ATENDIDA ||
+    nombreEstado === 'Atendido' ||
+    nombreEstado === 'Finalizada';
+
+  const esAusente =
+    idEstado === 5 ||
+    nombreEstado === ESTADO.NO_ASISTE ||
+    nombreEstado === ESTADO.AUSENTE ||
+    nombreEstado === 'No se presentó';
+
+  const esAnulada =
+    idEstado === 6 ||
+    nombreEstado === ESTADO.ANULADA;
+
+  // ── En sala (ID 2) ──────────────────────────── azul cielo
+  if (esEnSala) {
     return (
       <span className="inline-flex items-center gap-1 bg-sky-100 text-sky-700 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -60,8 +89,8 @@ function EstadoBadge({ nombreEstado }) {
     );
   }
 
-  // ── En consulta ──────────────────────── violeta / índigo
-  if (nombre === ESTADO.EN_CONSULTA) {
+  // ── En consulta (ID 3) ──────────────────────── violeta / índigo
+  if (esEnConsulta) {
     return (
       <span className="inline-flex items-center gap-1 bg-violet-100 text-violet-700 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -72,8 +101,8 @@ function EstadoBadge({ nombreEstado }) {
     );
   }
 
-  // ── Atendida / Finalizada ─────────────── verde esmeralda
-  if (nombre === ESTADO.ATENDIDA || nombre === 'Atendido' || nombre === 'Finalizada') {
+  // ── Atendida / Finalizada (ID 4) ─────────────── verde esmeralda
+  if (esAtendida) {
     return (
       <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -84,8 +113,8 @@ function EstadoBadge({ nombreEstado }) {
     );
   }
 
-  // ── Ausente ───────────────────────────── gris
-  if (nombre === ESTADO.AUSENTE || nombre === 'No se presentó') {
+  // ── Ausente (ID 5) ───────────────────────────── gris
+  if (esAusente) {
     return (
       <span className="inline-flex items-center gap-1 bg-slate-100 text-slate-500 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -96,7 +125,16 @@ function EstadoBadge({ nombreEstado }) {
     );
   }
 
-  // ── Agendada (default) ────────────────── amarillo
+  // ── Anulada (ID 6) ───────────────────────────── rosado
+  if (esAnulada) {
+    return (
+      <span className="inline-flex items-center gap-1 bg-rose-100 text-rose-700 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
+        Anulada
+      </span>
+    );
+  }
+
+  // ── Agendada (default - ID 1) ────────────────── amarillo
   return (
     <span className="inline-flex items-center gap-1 bg-yellow-100 text-yellow-800 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
       <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -109,13 +147,17 @@ function EstadoBadge({ nombreEstado }) {
 
 /**
  * Indicador de solo lectura para la columna "Llegada (Sala de Espera)".
- * Verde pulsante → paciente presente (En sala, En consulta, Atendida).
+ * Verde pulsante → paciente presente (Recepcionada/En sala, En consulta, Atendida).
  * Gris → paciente aún no ha llegado (Agendada) o ausente.
  */
-function IndicadorLlegada({ nombreEstado }) {
-  // La paciente ya llegó al establecimiento si superó el estado "Agendada"
+function IndicadorLlegada({ nombreEstado, idEstado }) {
+  // La paciente ya llegó al establecimiento si tiene ID 2, 3 o 4 (o sus nombres)
   const yaLlego =
+    idEstado === 2 ||
+    idEstado === 3 ||
+    idEstado === 4 ||
     nombreEstado === ESTADO.EN_SALA ||
+    nombreEstado === ESTADO.RECEPCIONADA ||
     nombreEstado === ESTADO.EN_CONSULTA ||
     nombreEstado === ESTADO.ATENDIDA ||
     nombreEstado === 'Atendido' ||
@@ -124,9 +166,11 @@ function IndicadorLlegada({ nombreEstado }) {
   if (yaLlego) {
     // Texto contextual según sub-estado
     const texto =
-      nombreEstado === ESTADO.EN_CONSULTA ? 'En consulta con Matrona'
-      : nombreEstado === ESTADO.ATENDIDA || nombreEstado === 'Atendido' || nombreEstado === 'Finalizada' ? 'Atención finalizada'
-      : 'En sala de espera';
+      idEstado === 3 || nombreEstado === ESTADO.EN_CONSULTA
+        ? 'En consulta con Matrona'
+        : idEstado === 4 || nombreEstado === ESTADO.ATENDIDA || nombreEstado === 'Atendido' || nombreEstado === 'Finalizada'
+        ? 'Atención finalizada'
+        : 'En sala de espera';
 
     return (
       <div className="inline-flex items-center gap-2">
@@ -225,46 +269,94 @@ export default function PacientesCitados() {
   };
 
   /**
-   * Iniciar consulta — SOLO disponible cuando estado === "En sala".
-   * PATCH → estado "En consulta" (ID 5). Luego navega al formulario clínico.
+   * Iniciar consulta — SOLO disponible cuando estado === "En sala" / "Recepcionada".
+   * PATCH → estado "En consulta" (ID 3 de la BD real). Luego navega al formulario clínico.
+   * Cuenta con actualización optimista y rollback automático en caso de fallo.
    */
   const handleIniciarConsulta = async (id) => {
+    const citaPrev = citas.find((c) => c.id_cita === id);
+    const estadoPrev = citaPrev?.estado_cita;
+    const idEstadoPrev = citaPrev?.id_estado_cita;
+
+    // Actualización optimista: badge y estado cambian de inmediato a "En consulta"
+    setCitas((prev) =>
+      prev.map((c) =>
+        c.id_cita === id
+          ? {
+              ...c,
+              id_estado_cita: ESTADO_ID.EN_CONSULTA,
+              estado_cita: { ...c.estado_cita, id_estado_cita: ESTADO_ID.EN_CONSULTA, nombre: ESTADO.EN_CONSULTA },
+            }
+          : c
+      )
+    );
+
     try {
-      await apiClient.patch(`/citas/${id}/estado`, { nuevo_estado_id: ESTADO_ID.EN_CONSULTA });
-      // Actualización optimista: badge cambia de inmediato
+      await apiClient.patch(`/citas/${id}/estado`, {
+        nuevo_estado_id: ESTADO_ID.EN_CONSULTA, // 3
+        id_estado_cita: ESTADO_ID.EN_CONSULTA,
+      });
+      navigate(`/consulta/${id}`);
+    } catch (err) {
+      console.error('[handleIniciarConsulta] Error al actualizar estado:', err);
+
+      // Rollback
       setCitas((prev) =>
         prev.map((c) =>
           c.id_cita === id
-            ? { ...c, estado_cita: { ...c.estado_cita, nombre: ESTADO.EN_CONSULTA } }
+            ? { ...c, id_estado_cita: idEstadoPrev, estado_cita: estadoPrev }
             : c
         )
       );
-    } catch (err) {
-      console.error('[handleIniciarConsulta] Error al actualizar estado:', err);
-      triggerAlert('⚠️ No se pudo actualizar el estado en la base de datos. Verifique la conexión.');
+
+      const errorMsg = err.response?.data?.detail || err.message || 'Error de conexión con el servidor.';
+      triggerAlert(`⚠️ No se pudo iniciar la consulta: ${errorMsg}`);
     }
-    navigate(`/consulta/${id}`);
   };
 
   /**
    * Finalizar consulta — SOLO disponible cuando estado === "En consulta".
-   * PATCH → estado "Atendida" (ID 4). No navega; la fila queda en estado final.
+   * PATCH → estado "Atendida" (ID 4 de la BD real). No navega; la fila queda en estado final.
+   * Cuenta con actualización optimista y rollback automático en caso de fallo.
    */
   const handleFinalizarConsulta = async (id) => {
+    const citaPrev = citas.find((c) => c.id_cita === id);
+    const estadoPrev = citaPrev?.estado_cita;
+    const idEstadoPrev = citaPrev?.id_estado_cita;
+
+    // Actualización optimista
+    setCitas((prev) =>
+      prev.map((c) =>
+        c.id_cita === id
+          ? {
+              ...c,
+              id_estado_cita: ESTADO_ID.ATENDIDA,
+              estado_cita: { ...c.estado_cita, id_estado_cita: ESTADO_ID.ATENDIDA, nombre: ESTADO.ATENDIDA },
+            }
+          : c
+      )
+    );
+
     try {
-      await apiClient.patch(`/citas/${id}/estado`, { nuevo_estado_id: ESTADO_ID.ATENDIDA });
-      // Actualización optimista
-      setCitas((prev) =>
-        prev.map((c) =>
-          c.id_cita === id
-            ? { ...c, estado_cita: { ...c.estado_cita, nombre: ESTADO.ATENDIDA } }
-            : c
-        )
-      );
+      await apiClient.patch(`/citas/${id}/estado`, {
+        nuevo_estado_id: ESTADO_ID.ATENDIDA, // 4
+        id_estado_cita: ESTADO_ID.ATENDIDA,
+      });
       triggerAlert('✅ Atención finalizada correctamente.');
     } catch (err) {
       console.error('[handleFinalizarConsulta] Error al actualizar estado:', err);
-      triggerAlert('⚠️ No se pudo finalizar la atención. Verifique la conexión.');
+
+      // Rollback
+      setCitas((prev) =>
+        prev.map((c) =>
+          c.id_cita === id
+            ? { ...c, id_estado_cita: idEstadoPrev, estado_cita: estadoPrev }
+            : c
+        )
+      );
+
+      const errorMsg = err.response?.data?.detail || err.message || 'Error de conexión con el servidor.';
+      triggerAlert(`⚠️ No se pudo finalizar la atención: ${errorMsg}`);
     }
   };
 
@@ -363,12 +455,13 @@ export default function PacientesCitados() {
               ) : (
                 citas.map((cita) => {
                   // ── Variables derivadas del estado (fuente única: API) ───────
+                  const idEstado         = cita.id_estado_cita ?? cita.estado_cita?.id_estado_cita;
                   const nombreEstado     = cita.estado_cita?.nombre ?? ESTADO.AGENDADA;
-                  const esAgendada       = nombreEstado === ESTADO.AGENDADA;
-                  const esEnSala         = nombreEstado === ESTADO.EN_SALA;
-                  const esEnConsulta     = nombreEstado === ESTADO.EN_CONSULTA;
-                  const esAtendida       = nombreEstado === ESTADO.ATENDIDA || nombreEstado === 'Atendido' || nombreEstado === 'Finalizada';
-                  const esAusente        = nombreEstado === ESTADO.AUSENTE;
+                  const esAgendada       = idEstado === 1 || nombreEstado === ESTADO.AGENDADA;
+                  const esEnSala         = idEstado === 2 || nombreEstado === ESTADO.EN_SALA || nombreEstado === ESTADO.RECEPCIONADA;
+                  const esEnConsulta     = idEstado === 3 || nombreEstado === ESTADO.EN_CONSULTA;
+                  const esAtendida       = idEstado === 4 || nombreEstado === ESTADO.ATENDIDA || nombreEstado === 'Atendido' || nombreEstado === 'Finalizada';
+                  const esAusente        = idEstado === 5 || nombreEstado === ESTADO.NO_ASISTE || nombreEstado === ESTADO.AUSENTE;
                   // Fila "inactiva" (atenuada): atención finalizada o ausente
                   const isInactive       = esAtendida || esAusente;
 
@@ -381,7 +474,7 @@ export default function PacientesCitados() {
 
                       {/* ── ESTADO (badge dinámico) ─────────────────── */}
                       <td>
-                        <EstadoBadge nombreEstado={nombreEstado} />
+                        <EstadoBadge nombreEstado={nombreEstado} idEstado={idEstado} />
                       </td>
 
                       {/* ── NOMBRE PACIENTE ─────────────────────────── */}
@@ -403,7 +496,7 @@ export default function PacientesCitados() {
 
                       {/* ── LLEGADA: indicador solo-lectura ─────────── */}
                       <td style={{ textAlign: 'center' }}>
-                        <IndicadorLlegada nombreEstado={nombreEstado} />
+                        <IndicadorLlegada nombreEstado={nombreEstado} idEstado={idEstado} />
                       </td>
 
                       {/* ── LLAMADOS ────────────────────────────────── */}

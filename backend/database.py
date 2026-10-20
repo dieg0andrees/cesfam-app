@@ -33,13 +33,15 @@ if DATABASE_URL:
     print(f"[DB] Conectado a PostgreSQL: {DATABASE_URL.split('@')[-1]}")  # No loguea credenciales
 else:
     # SQLite local (desarrollo sin conexión a la nube)
-    SQLITE_URL = "sqlite:///./cesfam.db"
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    db_path = os.path.join(BASE_DIR, "cesfam.db").replace("\\", "/")
+    SQLITE_URL = f"sqlite:///{db_path}"
     engine = create_engine(
         SQLITE_URL,
         connect_args={"check_same_thread": False},  # Requerido por SQLite + FastAPI
         echo=False,
     )
-    print("[DB] DATABASE_URL no encontrada -> usando SQLite local (cesfam.db)")
+    print(f"[DB] DATABASE_URL no encontrada -> usando SQLite local ({db_path})")
 
 # ─── Sesión y Base ─────────────────────────────────────────────────────────────
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

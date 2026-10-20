@@ -147,54 +147,67 @@ def obtener_cita(id_cita: int, db: Session = Depends(get_db)):
     return cita
 
 
-# ── PATCH /citas/{id_cita}/estado ────────────────────────────────────────────
+# ── PATCH / PUT /citas/{id_cita}/estado ────────────────────────────────────────
 
 @router.patch("/{id_cita}/estado", response_model=schemas.CitaResponse)
-
+@router.put("/{id_cita}/estado", response_model=schemas.CitaResponse)
+@router.patch("/{id_cita}", response_model=schemas.CitaResponse)
+@router.put("/{id_cita}", response_model=schemas.CitaResponse)
 def actualizar_estado_cita(
     id_cita: int,
     body: schemas.ActualizarEstadoCita,
     db: Session = Depends(get_db),
 ):
     """
-    Actualiza el EstadoCita de una cita existente.
+    Actualiza el id_estado_cita de una cita médica existente.
+    Acepta PATCH/PUT en /citas/{id}/estado y /citas/{id}.
 
-    Body esperado:
+    Body esperado (numérico estandarizado):
         { "nuevo_estado_id": 2 }
+        o { "id_estado_cita": 2 }
 
-    IDs del catálogo estado_cita:
-        1 → Agendada      (estado inicial al crear la cita)
-        2 → En sala       (Secretaria confirma llegada del paciente)
-        3 → Ausente       (Secretaria marca inasistencia)
-        4 → Atendida      (Matrona finaliza la consulta)
-        5 → Cancelada     (reservado — sin uso activo aún)
-        6 → En consulta   (Matrona inicia la consulta)
+    IDs oficiales del catálogo estado_cita en la BD real:
+        1 → Agendada      (estado inicial al programar la cita)
+        2 → Recepcionada  (Secretaria confirma llegada en sala de espera)
+        3 → En consulta   (Matrona llama al paciente e inicia box)
+        4 → Atendida      (Matrona finaliza la consulta médica)
+        5 → No asiste     (Secretaria o sistema registra inasistencia/ausencia)
+        6 → Anulada       (Cita cancelada/anulada)
     """
-    # 1. Buscar la cita
+    # 1. Buscar la cita médica
     cita = db.query(models.Cita).filter(models.Cita.id_cita == id_cita).first()
     if not cita:
         raise HTTPException(status_code=404, detail=f"Cita {id_cita} no encontrada.")
 
-    # 2. Validar que el estado destino existe en el catálogo
+    # 2. Validar que el nuevo estado existe en la tabla de catálogo de la BD
+    estado_id = int(body.nuevo_estado_id)
     estado = (
         db.query(cat_models.EstadoCita)
-        .filter(cat_models.EstadoCita.id_estado_cita == body.nuevo_estado_id)
+        .filter(cat_models.EstadoCita.id_estado_cita == estado_id)
         .first()
     )
     if not estado:
         raise HTTPException(
             status_code=422,
-            detail=f"EstadoCita con id {body.nuevo_estado_id} no existe en el catálogo.",
+            detail=f"EstadoCita con id {estado_id} no existe en el catálogo de base de datos.",
         )
 
-    # 3. Actualizar y persistir
-    cita.id_estado_cita = body.nuevo_estado_id
-    db.commit()
-    db.refresh(cita)
+    # 3. Actualizar y persistir con commit y refresh garantizados
+    try:
+        cita.id_estado_cita = estado_id
+        db.commit()
+        db.refresh(cita)
+    except Exception as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error al persistir el estado de la cita en la base de datos: {str(exc)}",
+        )
 
-    # 4. Retornar cita completa con relaciones via outerjoin
-    return (
+    # 4. Retornar la cita completa con sus relaciones cargadas via outerjoin
+    cita_actualizada = (
         _query_con_relaciones(db)
         .filter(models.Cita.id_cita == id_cita)
         .first()
     )
+    return cita_actualizada

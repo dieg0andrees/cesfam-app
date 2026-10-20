@@ -5,6 +5,7 @@ import {
   CheckCircle, XCircle, AlertCircle, X,
   ArrowLeft, Trash2,
 } from 'lucide-react';
+import { apiClient } from '../api/axiosConfig';
 
 // ─────────────────────────────────────────────────────────────
 // CONSTANTES
@@ -13,16 +14,26 @@ import {
 // Reloj real del sistema (hora local en formato HH:MM)
 const HORA_ACTUAL = new Date().toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });
 
-const API_BASE = 'http://localhost:8000';
-
-// IDs de estado_cita según la tabla de catálogo en la BD
+// IDs de estado_cita según la tabla de catálogo en la BD real:
+// 1: Agendada, 2: Recepcionada/En Sala, 3: En consulta, 4: Atendida, 5: No asiste, 6: Anulada
 const ESTADO_ID = {
-  AGENDADA:    1,
-  EN_SALA:     2,
-  AUSENTE:     3,
-  ATENDIDA:    4,
-  // 5 = Cancelada (reservado, sin uso activo)
-  EN_CONSULTA: 6,
+  AGENDADA:     1,
+  RECEPCIONADA: 2,
+  EN_SALA:      2,
+  EN_CONSULTA:  3,
+  ATENDIDA:     4,
+  NO_ASISTE:    5,
+  AUSENTE:      5,
+  ANULADA:      6,
+};
+
+const ESTADO_NOMBRE = {
+  1: 'Agendada',
+  2: 'En sala',
+  3: 'En consulta',
+  4: 'Atendida',
+  5: 'Ausente',
+  6: 'Anulada',
 };
 
 const SECTORES_OPTS = ['Todos los sectores', 'Sector Azul', 'Sector Verde', 'Sector Naranja', 'Sector Rojo'];
@@ -31,22 +42,30 @@ const PREVISIONES   = ['FONASA', 'ISAPRE', 'PRAIS', 'Particular'];
 
 /**
  * Mapea un objeto Cita devuelto por la API al formato que usa la tabla del componente.
- * Esto desacopla el shape del backend del shape interno del estado React.
+ * Estandariza id_estado_cita numérico y normaliza 'Recepcionada' como 'En sala' en UI.
  */
 function mapearCita(c) {
+  const idEstado = c.id_estado_cita ?? c.estado_cita?.id_estado_cita ?? 1;
+  const nombreRaw = c.estado_cita?.nombre;
+  const estadoVisual =
+    idEstado === 2 || nombreRaw === 'Recepcionada' || nombreRaw === 'En sala'
+      ? 'En sala'
+      : idEstado === 5 || nombreRaw === 'No asiste' || nombreRaw === 'Ausente'
+      ? 'Ausente'
+      : nombreRaw ?? ESTADO_NOMBRE[idEstado] ?? 'Agendada';
+
   return {
-    id:        c.id_cita,
-    hora:      c.hora_cita,
-    rut:       c.paciente?.rut       ?? '—',
-    nombre:    c.paciente?.nombres   ?? '—',
-    apellidos: c.paciente?.apellidos ?? '—',
-    // El sector viene del paciente (via id_sector → nombre en el modelo Paciente)
-    // Si tu Paciente no expone el nombre del sector, muestra el id temporalmente.
-    sector:    c.paciente?.sector?.nombre ?? `Sector ${c.paciente?.id_sector ?? '?'}`,
-    matrona:   c.profesional
+    id:             c.id_cita,
+    hora:           c.hora_cita,
+    rut:            c.paciente?.rut       ?? '—',
+    nombre:         c.paciente?.nombres   ?? '—',
+    apellidos:      c.paciente?.apellidos ?? '—',
+    sector:         c.paciente?.sector?.nombre ?? `Sector ${c.paciente?.id_sector ?? '?'}`,
+    matrona:        c.profesional
       ? `${c.profesional.nombres} ${c.profesional.apellidos}`
       : '—',
-    estado:    c.estado_cita?.nombre ?? 'Agendada',
+    id_estado_cita: idEstado,
+    estado:         estadoVisual,
   };
 }
 
@@ -59,7 +78,8 @@ function toMinutes(t) {
   return h * 60 + m;
 }
 
-function isExpirada(horaCita, estado) {
+function isExpirada(horaCita, estado, idEstado) {
+  if (idEstado !== undefined && idEstado !== 1) return false;
   if (estado !== 'Agendada') return false;
   return toMinutes(HORA_ACTUAL) - toMinutes(horaCita) > 10;
 }
@@ -98,7 +118,7 @@ function Toast({ message, type = 'success', onClose }) {
 // BADGE DE ESTADO
 // ─────────────────────────────────────────────────────────────
 
-function EstadoBadge({ estado, expirada }) {
+function EstadoBadge({ estado, idEstado, expirada }) {
   // Expirada: Agendada cuya hora ya pasó → rojo
   if (expirada) {
     return (
@@ -107,39 +127,47 @@ function EstadoBadge({ estado, expirada }) {
       </span>
     );
   }
-  // En sala → azul cielo
-  if (estado === 'En sala') {
+  // En sala / Recepcionada (ID 2) → azul cielo
+  if (idEstado === 2 || estado === 'En sala' || estado === 'Recepcionada') {
     return (
       <span className="inline-flex items-center gap-1 bg-sky-100 text-sky-700 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
         <CheckCircle size={11} /> En sala
       </span>
     );
   }
-  // En consulta → violeta / índigo
-  if (estado === 'En consulta') {
+  // En consulta (ID 3) → violeta / índigo
+  if (idEstado === 3 || estado === 'En consulta') {
     return (
       <span className="inline-flex items-center gap-1 bg-violet-100 text-violet-700 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
         <CheckCircle size={11} /> En consulta
       </span>
     );
   }
-  // Atendida / Finalizada → verde esmeralda
-  if (estado === 'Atendida' || estado === 'Atendido' || estado === 'Finalizada') {
+  // Atendida / Finalizada (ID 4) → verde esmeralda
+  if (idEstado === 4 || estado === 'Atendida' || estado === 'Atendido' || estado === 'Finalizada') {
     return (
       <span className="inline-flex items-center gap-1 bg-emerald-100 text-emerald-700 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
         <CheckCircle size={11} /> Atendida
       </span>
     );
   }
-  // Ausente → gris
-  if (estado === 'Ausente') {
+  // Ausente / No asiste (ID 5) → gris
+  if (idEstado === 5 || estado === 'Ausente' || estado === 'No asiste') {
     return (
       <span className="inline-flex items-center gap-1 bg-slate-100 text-slate-500 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
         <XCircle size={11} /> Ausente
       </span>
     );
   }
-  // Agendada (en tiempo) → amarillo
+  // Anulada (ID 6) → rosado
+  if (idEstado === 6 || estado === 'Anulada') {
+    return (
+      <span className="inline-flex items-center gap-1 bg-rose-100 text-rose-700 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
+        <XCircle size={11} /> Anulada
+      </span>
+    );
+  }
+  // Agendada (ID 1 default) → amarillo
   return (
     <span className="inline-flex items-center gap-1 bg-yellow-100 text-yellow-800 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wide">
       <Clock size={11} /> Agendada
@@ -339,13 +367,12 @@ export default function RecepcionSecretaria() {
         // Solo mostramos spinner en la carga inicial (cuando no hay datos aún)
         if (citas.length === 0) setCargando(true);
         setErrorApi(null);
-        const res = await fetch(`${API_BASE}/citas/`);
-        if (!res.ok) throw new Error(`Error ${res.status}: ${res.statusText}`);
-        const data = await res.json();
+        const res = await apiClient.get('/citas/');
+        const data = res.data;
         setCitas(data.map(mapearCita));
       } catch (err) {
         console.error('[RecepcionSecretaria] Error al cargar citas:', err);
-        setErrorApi(err.message || 'No se pudo conectar con el servidor.');
+        setErrorApi(err.response?.data?.detail || err.message || 'No se pudo conectar con el servidor.');
       } finally {
         setCargando(false);
       }
@@ -359,42 +386,123 @@ export default function RecepcionSecretaria() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Acciones ─────────────────────────────────────────────────
+  // ── Acciones Clínicas con UI Optimista y Rollback ──────────
 
-  const confirmarLlegada = async (id) => {
-    const c = citas.find(x => x.id === id);
+  /**
+   * Confirma la llegada de la paciente a la sala de espera.
+   * Aplica actualización optimista inmediata en la UI y persiste en FastAPI (PATCH /citas/{id}/estado).
+   * Si la llamada al backend falla, revierte inmediatamente el estado y notifica al usuario.
+   */
+  const handleConfirmarAsistencia = async (id) => {
+    const citaPrev = citas.find(x => x.id === id);
+    if (!citaPrev) return;
+
+    // Snapshot para Rollback
+    const estadoAnterior = citaPrev.estado;
+    const idEstadoAnterior = citaPrev.id_estado_cita;
+
+    // 1. Actualización Optimista inmediata en la UI
+    setCitas(prev =>
+      prev.map(x =>
+        x.id === id
+          ? { ...x, estado: 'En sala', id_estado_cita: ESTADO_ID.EN_SALA }
+          : x
+      )
+    );
+
+    // 2. Persistencia en Backend
     try {
-      const res = await fetch(`${API_BASE}/citas/${id}/estado`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nuevo_estado_id: ESTADO_ID.EN_SALA }),
+      const response = await apiClient.patch(`/citas/${id}/estado`, {
+        nuevo_estado_id: ESTADO_ID.EN_SALA, // 2 (numérico)
+        id_estado_cita: ESTADO_ID.EN_SALA,
       });
-      if (!res.ok) throw new Error(`Error ${res.status}: ${res.statusText}`);
-      // Solo actualizamos la UI si el backend confirmó el cambio
-      setCitas(prev => prev.map(x => x.id === id ? { ...x, estado: 'En sala' } : x));
-      showToast(`${c.nombre} ${c.apellidos} confirmada en sala.`, 'success');
+
+      showToast(`${citaPrev.nombre} ${citaPrev.apellidos} confirmada en sala.`, 'success');
+
+      // Si el backend responde con la entidad completa, sincronizar
+      if (response?.data) {
+        setCitas(prev =>
+          prev.map(x => (x.id === id ? mapearCita(response.data) : x))
+        );
+      }
     } catch (err) {
-      console.error('[confirmarLlegada] Error al actualizar estado:', err);
-      alert(`No se pudo confirmar la llegada: ${err.message}`);
+      console.error('[handleConfirmarAsistencia] Error al confirmar asistencia:', err);
+
+      // ROLLBACK INMEDIATO: revertir visualmente al estado anterior
+      setCitas(prev =>
+        prev.map(x =>
+          x.id === id
+            ? { ...x, estado: estadoAnterior, id_estado_cita: idEstadoAnterior }
+            : x
+        )
+      );
+
+      const errorMsg =
+        err.response?.data?.detail ||
+        err.message ||
+        'Error de comunicación con el servidor.';
+      showToast(`Error al confirmar asistencia: ${errorMsg}`, 'error');
+      alert(`⚠️ No se pudo confirmar la asistencia en el servidor.\nEl estado ha sido revertido a "${estadoAnterior}".\nDetalle: ${errorMsg}`);
     }
   };
 
-  const marcarInasistencia = async (id) => {
-    const c = citas.find(x => x.id === id);
+  const confirmarLlegada = handleConfirmarAsistencia;
+
+  /**
+   * Registra la inasistencia (No asiste - ID 5) de una cita expirada.
+   * Cuenta con UI optimista y rollback automático ante error.
+   */
+  const handleMarcarInasistencia = async (id) => {
+    const citaPrev = citas.find(x => x.id === id);
+    if (!citaPrev) return;
+
+    const estadoAnterior = citaPrev.estado;
+    const idEstadoAnterior = citaPrev.id_estado_cita;
+
+    // Actualización optimista inmediata
+    setCitas(prev =>
+      prev.map(x =>
+        x.id === id
+          ? { ...x, estado: 'Ausente', id_estado_cita: ESTADO_ID.NO_ASISTE }
+          : x
+      )
+    );
+
     try {
-      const res = await fetch(`${API_BASE}/citas/${id}/estado`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nuevo_estado_id: ESTADO_ID.AUSENTE }),
+      const response = await apiClient.patch(`/citas/${id}/estado`, {
+        nuevo_estado_id: ESTADO_ID.NO_ASISTE, // 5 (numérico, real de la BD)
+        id_estado_cita: ESTADO_ID.NO_ASISTE,
       });
-      if (!res.ok) throw new Error(`Error ${res.status}: ${res.statusText}`);
-      setCitas(prev => prev.map(x => x.id === id ? { ...x, estado: 'Ausente' } : x));
-      showToast(`Inasistencia registrada: ${c.nombre} ${c.apellidos}.`, 'warning');
+
+      showToast(`Inasistencia registrada: ${citaPrev.nombre} ${citaPrev.apellidos}.`, 'warning');
+
+      if (response?.data) {
+        setCitas(prev =>
+          prev.map(x => (x.id === id ? mapearCita(response.data) : x))
+        );
+      }
     } catch (err) {
-      console.error('[marcarInasistencia] Error al actualizar estado:', err);
-      alert(`No se pudo registrar la inasistencia: ${err.message}`);
+      console.error('[handleMarcarInasistencia] Error al marcar inasistencia:', err);
+
+      // Rollback
+      setCitas(prev =>
+        prev.map(x =>
+          x.id === id
+            ? { ...x, estado: estadoAnterior, id_estado_cita: idEstadoAnterior }
+            : x
+        )
+      );
+
+      const errorMsg =
+        err.response?.data?.detail ||
+        err.message ||
+        'Error de comunicación con el servidor.';
+      showToast(`Error al marcar inasistencia: ${errorMsg}`, 'error');
+      alert(`⚠️ No se pudo registrar la inasistencia en el servidor.\nEl estado ha sido revertido.\nDetalle: ${errorMsg}`);
     }
   };
+
+  const marcarInasistencia = handleMarcarInasistencia;
 
   const guardarPaciente = (form) => {
     setModalOpen(false);
@@ -613,8 +721,16 @@ export default function RecepcionSecretaria() {
                 {/* TBODY */}
                 <tbody className="divide-y divide-slate-100">
                   {citasFiltradas.map(cita => {
-                    const expirada = isExpirada(cita.hora, cita.estado);
-                    const atraso   = minutosAtraso(cita.hora);
+                    const expirada     = isExpirada(cita.hora, cita.estado, cita.id_estado_cita);
+                    const atraso       = minutosAtraso(cita.hora);
+                    const idEst        = cita.id_estado_cita;
+                    const est          = cita.estado;
+                    const esAgendada   = idEst === ESTADO_ID.AGENDADA || est === 'Agendada';
+                    const esEnSala     = idEst === ESTADO_ID.EN_SALA || est === 'En sala' || est === 'Recepcionada';
+                    const esEnConsulta = idEst === ESTADO_ID.EN_CONSULTA || est === 'En consulta';
+                    const esAtendida   = idEst === ESTADO_ID.ATENDIDA || est === 'Atendida' || est === 'Atendido' || est === 'Finalizada';
+                    const esAusente    = idEst === ESTADO_ID.NO_ASISTE || est === 'Ausente' || est === 'No asiste';
+                    const esAnulada    = idEst === ESTADO_ID.ANULADA || est === 'Anulada';
 
                     return (
                       <tr
@@ -623,7 +739,7 @@ export default function RecepcionSecretaria() {
                       >
                         {/* ESTADO */}
                         <td className="py-4 px-5 align-middle">
-                          <EstadoBadge estado={cita.estado} expirada={expirada} />
+                          <EstadoBadge estado={cita.estado} idEstado={cita.id_estado_cita} expirada={expirada} />
                         </td>
 
                         {/* NOMBRE PACIENTE */}
@@ -661,10 +777,10 @@ export default function RecepcionSecretaria() {
                         {/* ACCIONES CLÍNICAS */}
                         <td className="py-4 px-5 align-middle">
 
-                          {/* Agendada en tiempo → Confirmar Llegada */}
-                          {cita.estado === 'Agendada' && !expirada && (
+                          {/* Agendada en tiempo → Confirmar Asistencia */}
+                          {esAgendada && !expirada && (
                             <button
-                              onClick={() => confirmarLlegada(cita.id)}
+                              onClick={() => handleConfirmarAsistencia(cita.id)}
                               className="flex items-center gap-1.5 text-white px-4 py-2 rounded-lg text-sm font-semibold transition-colors"
                               style={{ backgroundColor: '#00a0df' }}
                               onMouseEnter={e => e.currentTarget.style.backgroundColor = '#0091cc'}
@@ -676,9 +792,9 @@ export default function RecepcionSecretaria() {
                           )}
 
                           {/* Expirada → Marcar Inasistencia */}
-                          {cita.estado === 'Agendada' && expirada && (
+                          {esAgendada && expirada && (
                             <button
-                              onClick={() => marcarInasistencia(cita.id)}
+                              onClick={() => handleMarcarInasistencia(cita.id)}
                               className="flex items-center gap-1.5 border border-red-200 text-red-500 bg-white hover:bg-red-50 px-4 py-2 rounded-lg text-sm font-semibold transition-colors"
                             >
                               <XCircle size={14} />
@@ -687,7 +803,7 @@ export default function RecepcionSecretaria() {
                           )}
 
                           {/* En sala → paciente espera que la Matrona la llame */}
-                          {cita.estado === 'En sala' && (
+                          {esEnSala && (
                             <div className="flex items-center gap-1.5 text-sky-500 text-sm font-semibold">
                               <CheckCircle size={14} />
                               Esperando llamado…
@@ -695,7 +811,7 @@ export default function RecepcionSecretaria() {
                           )}
 
                           {/* En consulta → Matrona inició la atención */}
-                          {cita.estado === 'En consulta' && (
+                          {esEnConsulta && (
                             <div className="flex items-center gap-1.5 text-violet-600 text-sm font-semibold">
                               <CheckCircle size={14} />
                               En consulta
@@ -703,18 +819,26 @@ export default function RecepcionSecretaria() {
                           )}
 
                           {/* Atendida / Finalizada → atención terminada */}
-                          {(cita.estado === 'Atendida' || cita.estado === 'Atendido' || cita.estado === 'Finalizada') && (
+                          {esAtendida && (
                             <div className="flex items-center gap-1.5 text-slate-400 text-sm">
                               <CheckCircle size={14} />
                               Atención finalizada
                             </div>
                           )}
 
-                          {/* Ausente → inasistencia registrada */}
-                          {cita.estado === 'Ausente' && (
+                          {/* Ausente / No asiste → inasistencia registrada */}
+                          {esAusente && (
                             <div className="flex items-center gap-1.5 text-slate-400 text-sm">
                               <XCircle size={14} />
                               Inasistencia registrada
+                            </div>
+                          )}
+
+                          {/* Anulada */}
+                          {esAnulada && (
+                            <div className="flex items-center gap-1.5 text-rose-500 text-sm">
+                              <XCircle size={14} />
+                              Cita anulada
                             </div>
                           )}
                         </td>

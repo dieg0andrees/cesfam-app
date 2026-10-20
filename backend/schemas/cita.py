@@ -57,6 +57,65 @@ class CitaResponse(CitaBase):
 
 # ── Schema para PATCH /citas/{id_cita}/estado ─────────────────────────────────
 
+# Catálogo oficial de normalización: mapea nombres y strings a IDs numéricos
+NOMBRE_A_ESTADO_ID = {
+    "1": 1,
+    "agendada": 1,
+    "2": 2,
+    "recepcionada": 2,
+    "en sala": 2,
+    "en_sala": 2,
+    "3": 3,
+    "en consulta": 3,
+    "en_consulta": 3,
+    "4": 4,
+    "atendida": 4,
+    "atendido": 4,
+    "finalizada": 4,
+    "5": 5,
+    "no asiste": 5,
+    "no_asiste": 5,
+    "ausente": 5,
+    "6": 6,
+    "anulada": 6,
+    "cancelada": 6,
+}
+
+from pydantic import model_validator
+from typing import Optional, Union
+
 class ActualizarEstadoCita(BaseModel):
-    """Body esperado por el endpoint PATCH para cambiar el estado de una cita."""
+    """
+    Body esperado por el endpoint PATCH/PUT para cambiar el estado de una cita.
+    Estandarizado para recibir entero (int), pero con normalización tolerante
+    si se recibe 'nuevo_estado_id', 'id_estado_cita', 'estado' o strings.
+    """
     nuevo_estado_id: int
+    id_estado_cita: Optional[int] = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalizar_payload(cls, data):
+        if not isinstance(data, dict):
+            return data
+
+        # Extraer valor de cualquiera de los campos comunes
+        valor = data.get("nuevo_estado_id")
+        if valor is None:
+            valor = data.get("id_estado_cita")
+        if valor is None:
+            valor = data.get("estado")
+
+        if valor is not None:
+            if isinstance(valor, int):
+                return {"nuevo_estado_id": valor, "id_estado_cita": valor}
+            if isinstance(valor, str):
+                v_clean = valor.strip().lower()
+                if v_clean in NOMBRE_A_ESTADO_ID:
+                    estado_num = NOMBRE_A_ESTADO_ID[v_clean]
+                    return {"nuevo_estado_id": estado_num, "id_estado_cita": estado_num}
+                if v_clean.isdigit():
+                    estado_num = int(v_clean)
+                    return {"nuevo_estado_id": estado_num, "id_estado_cita": estado_num}
+
+        return data
