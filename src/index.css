@@ -1,5 +1,5 @@
-@import "tailwindcss";
 @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
+@import "tailwindcss";
 
 :root {
   /* Color Palette - Premium Medical/Clinical Theme (Matrona/Midwife Warmth) */
@@ -311,6 +311,18 @@ body {
 
 .home-card.card-search::before {
   background: var(--accent);
+}
+
+.home-card.card-recepcion::before {
+  background: #00a0df;
+}
+
+.home-card.card-inscripcion::before {
+  background: #16a34a;
+}
+
+.home-card.card-agendamiento::before {
+  background: #9333ea;
 }
 
 .home-card:hover {

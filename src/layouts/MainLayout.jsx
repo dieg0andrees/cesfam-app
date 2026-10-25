@@ -1,14 +1,11 @@
 import { useState, useEffect } from 'react';
 import { Outlet, Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 export default function MainLayout() {
   const navigate = useNavigate();
   const [currentTime, setCurrentTime] = useState(new Date());
-  const [user, setUser] = useState({
-    name: 'Paloma Riquelme',
-    role: 'Matrona',
-    avatar: 'PR'
-  });
+  const { user, logout } = useAuth();
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -16,22 +13,6 @@ export default function MainLayout() {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
-    const stored = localStorage.getItem('cesfam_auth');
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored);
-        setUser({
-          name: parsed.name || 'Paloma Riquelme',
-          role: parsed.role || 'Matrona',
-          avatar: parsed.avatar || 'PR'
-        });
-      } catch (e) {
-        console.error('Error loading session user details:', e);
-      }
-    }
   }, []);
 
   const formatDateTime = (date) => {
@@ -51,7 +32,7 @@ export default function MainLayout() {
 
   const handleLogout = () => {
     if (window.confirm('¿Está seguro de que desea cerrar sesión?')) {
-      localStorage.removeItem('cesfam_auth');
+      logout();
       navigate('/login');
     }
   };
@@ -70,8 +51,10 @@ export default function MainLayout() {
 
         <div className="header-user-info">
           <div className="user-badge">
-            <div className="user-avatar">{user.avatar}</div>
-            <span className="user-name">{user.name} / {user.role}</span>
+            <div className="user-avatar">{user?.avatar || 'US'}</div>
+            <span className="user-name">
+              {user?.nombre || user?.name || 'Usuario'} / <span className="capitalize">{user?.rol || user?.role || 'Invitado'}</span>
+            </span>
           </div>
 
           <div className="header-time">

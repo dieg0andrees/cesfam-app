@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Search, UserPlus, Clock, MapPin, User,
+  Search, Clock, MapPin, User,
   CheckCircle, XCircle, AlertCircle, X,
   ArrowLeft, Trash2,
 } from 'lucide-react';
@@ -38,7 +38,6 @@ const ESTADO_NOMBRE = {
 
 const SECTORES_OPTS = ['Todos los sectores', 'Sector Azul', 'Sector Verde', 'Sector Naranja', 'Sector Rojo'];
 const MATRONAS_OPTS = ['Todas las matronas', 'Ana Silva', 'Carmen López', 'Rosa Fuentes'];
-const PREVISIONES   = ['FONASA', 'ISAPRE', 'PRAIS', 'Particular'];
 
 /**
  * Mapea un objeto Cita devuelto por la API al formato que usa la tabla del componente.
@@ -176,177 +175,10 @@ function EstadoBadge({ estado, idEstado, expirada }) {
 }
 
 // ─────────────────────────────────────────────────────────────
-// MODAL REGISTRAR PACIENTE
-// ─────────────────────────────────────────────────────────────
-
-const FORM_VACIO = {
-  nombres: '', apellidos: '', rut: '',
-  fechaNacimiento: '', sector: 'Sector Azul', prevision: 'FONASA',
-};
-
-function ModalRegistrarPaciente({ onClose, onGuardar }) {
-  const [form, setForm]     = useState(FORM_VACIO);
-  const [errors, setErrors] = useState({});
-
-  const change = (e) => {
-    const { name, value } = e.target;
-    setForm(f  => ({ ...f, [name]: value }));
-    setErrors(er => ({ ...er, [name]: '' }));
-  };
-
-  const validate = () => {
-    const e = {};
-    if (!form.nombres.trim())      e.nombres        = 'Campo requerido';
-    if (!form.apellidos.trim())    e.apellidos      = 'Campo requerido';
-    if (!form.rut.trim())          e.rut            = 'Campo requerido';
-    if (!form.fechaNacimiento)     e.fechaNacimiento = 'Campo requerido';
-    return e;
-  };
-
-  const submit = (e) => {
-    e.preventDefault();
-    const errs = validate();
-    if (Object.keys(errs).length) { setErrors(errs); return; }
-    onGuardar(form);
-  };
-
-  const inputCls = (field) =>
-    `w-full border rounded-lg py-2.5 px-4 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#00a0df] transition-all ${
-      errors[field] ? 'border-red-400' : 'border-slate-300'
-    }`;
-
-  return (
-    /* Overlay */
-    <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm">
-      <div className="absolute inset-0" onClick={onClose} />
-
-      {/* Dialog */}
-      <div
-        className="relative bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden"
-        style={{ animation: 'modalIn .22s ease-out forwards' }}
-      >
-        {/* Header modal */}
-        <div className="flex items-center justify-between px-6 py-5 border-b border-slate-100">
-          <div className="flex items-center gap-3">
-            <div className="p-2 rounded-xl" style={{ backgroundColor: '#e6f5fc' }}>
-              <UserPlus size={20} style={{ color: '#00a0df' }} />
-            </div>
-            <div>
-              <h2 className="text-sm font-bold text-slate-800">Registrar Nueva Paciente</h2>
-              <p className="text-xs text-slate-400 mt-0.5">Programa Materno-Infantil · CESFAM</p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Form */}
-        <form onSubmit={submit} className="px-6 py-5 space-y-4">
-
-          {/* RUT */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-              RUT <span className="text-red-400">*</span>
-            </label>
-            <input
-              type="text" name="rut" value={form.rut} onChange={change}
-              placeholder="Ej: 12.345.678-9" className={inputCls('rut')}
-            />
-            {errors.rut && <p className="mt-1 text-xs text-red-500">{errors.rut}</p>}
-          </div>
-
-          {/* Nombres / Apellidos */}
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                Nombres <span className="text-red-400">*</span>
-              </label>
-              <input
-                type="text" name="nombres" value={form.nombres} onChange={change}
-                placeholder="Ej: María Valentina" className={inputCls('nombres')}
-              />
-              {errors.nombres && <p className="mt-1 text-xs text-red-500">{errors.nombres}</p>}
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                Apellidos <span className="text-red-400">*</span>
-              </label>
-              <input
-                type="text" name="apellidos" value={form.apellidos} onChange={change}
-                placeholder="Ej: Morales Ríos" className={inputCls('apellidos')}
-              />
-              {errors.apellidos && <p className="mt-1 text-xs text-red-500">{errors.apellidos}</p>}
-            </div>
-          </div>
-
-          {/* Fecha nacimiento */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-              Fecha de Nacimiento <span className="text-red-400">*</span>
-            </label>
-            <input
-              type="date" name="fechaNacimiento" value={form.fechaNacimiento} onChange={change}
-              className={inputCls('fechaNacimiento')}
-            />
-            {errors.fechaNacimiento && <p className="mt-1 text-xs text-red-500">{errors.fechaNacimiento}</p>}
-          </div>
-
-          {/* Sector / Previsión */}
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Sector</label>
-              <select
-                name="sector" value={form.sector} onChange={change}
-                className="w-full border border-slate-300 rounded-lg py-2.5 px-4 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#00a0df] transition-all"
-              >
-                {SECTORES_OPTS.slice(1).map(s => <option key={s}>{s}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-600 mb-1.5">Previsión</label>
-              <select
-                name="prevision" value={form.prevision} onChange={change}
-                className="w-full border border-slate-300 rounded-lg py-2.5 px-4 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#00a0df] transition-all"
-              >
-                {PREVISIONES.map(p => <option key={p}>{p}</option>)}
-              </select>
-            </div>
-          </div>
-
-          {/* Footer */}
-          <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
-            <button
-              type="button" onClick={onClose}
-              className="px-4 py-2.5 text-sm font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white rounded-lg transition-colors"
-              style={{ backgroundColor: '#00a0df' }}
-              onMouseEnter={e => e.currentTarget.style.backgroundColor = '#0091cc'}
-              onMouseLeave={e => e.currentTarget.style.backgroundColor = '#00a0df'}
-            >
-              <CheckCircle size={15} />
-              Guardar Paciente
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────
 // COMPONENTE PRINCIPAL
 // ─────────────────────────────────────────────────────────────
 
-export default function RecepcionSecretaria() {
+export default function RecepcionSecretaria({ isEmbedded = false }) {
   const navigate = useNavigate();
 
   const [citas, setCitas]               = useState([]);
@@ -355,7 +187,6 @@ export default function RecepcionSecretaria() {
   const [busqueda, setBusqueda]         = useState('');
   const [filtroSector, setFiltroSector] = useState('Todos los sectores');
   const [filtroMatrona, setFiltroMatrona] = useState('Todas las matronas');
-  const [modalOpen, setModalOpen]       = useState(false);
   const [toast, setToast]               = useState(null);
 
   const showToast = (message, type = 'success') => setToast({ message, type });
@@ -446,8 +277,6 @@ export default function RecepcionSecretaria() {
     }
   };
 
-  const confirmarLlegada = handleConfirmarAsistencia;
-
   /**
    * Registra la inasistencia (No asiste - ID 5) de una cita expirada.
    * Cuenta con UI optimista y rollback automático ante error.
@@ -502,13 +331,6 @@ export default function RecepcionSecretaria() {
     }
   };
 
-  const marcarInasistencia = handleMarcarInasistencia;
-
-  const guardarPaciente = (form) => {
-    setModalOpen(false);
-    showToast(`Paciente ${form.nombres} ${form.apellidos} registrada exitosamente.`, 'success');
-  };
-
   // Filtros ──────────────────────────────────────────────────
 
   const citasFiltradas = citas.filter(c => {
@@ -532,8 +354,8 @@ export default function RecepcionSecretaria() {
 
   // ──────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen bg-[#f8fafc] px-6 py-8">
-      <div className="max-w-7xl mx-auto space-y-6">
+    <div className={isEmbedded ? "space-y-6" : "min-h-screen bg-[#f8fafc] px-6 py-8"}>
+      <div className={isEmbedded ? "space-y-6" : "max-w-7xl mx-auto space-y-6"}>
 
         {/* ═══════════════════════════════════════════════════
             BANNER: Cargando / Error de API
@@ -557,82 +379,82 @@ export default function RecepcionSecretaria() {
         {/* ═══════════════════════════════════════════════════
             1. CABECERA
         ═══════════════════════════════════════════════════ */}
-        <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div className="flex items-start justify-between gap-4 pb-6 border-b border-slate-200 flex-wrap">
           <div>
-            <h1 className="text-2xl font-bold text-slate-800">
+            <h2 className="text-xl font-bold text-slate-800 tracking-tight">
               Recepción de Pacientes y Agenda del Día
-            </h1>
-            <p className="text-slate-500 text-sm mt-1">
+            </h2>
+            <p className="text-slate-500 text-sm mt-0.5">
               Listado oficial de atenciones médicas y controles citados para la jornada de hoy.
             </p>
           </div>
 
-          {/* Reloj real + Botón volver */}
-          <div className="flex items-center gap-3">
-            {/* Reloj */}
-            <div className="flex items-center gap-1.5 px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg">
-              <Clock size={14} className="text-amber-500" />
-              <span className="text-xs font-bold text-amber-700">Hora: {HORA_ACTUAL}</span>
-            </div>
+          {/* Reloj real + Botón volver solo si no está embebido en pestañas */}
+          {!isEmbedded && (
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1.5 px-3 py-2 bg-amber-50 border border-amber-200 rounded-lg">
+                <Clock size={14} className="text-amber-500" />
+                <span className="text-xs font-bold text-amber-700">Hora: {HORA_ACTUAL}</span>
+              </div>
 
-            {/* Volver */}
-            <button
-              onClick={() => navigate('/')}
-              className="flex items-center gap-2 bg-white border border-slate-300 text-slate-700 rounded-lg px-4 py-2 text-sm font-medium hover:bg-slate-50 transition-colors"
-            >
-              <ArrowLeft size={15} />
-              Volver al Inicio
-            </button>
-          </div>
+              <button
+                onClick={() => navigate('/')}
+                className="flex items-center gap-2 bg-white border border-slate-300 text-slate-700 rounded-lg px-4 py-2 text-sm font-medium hover:bg-slate-50 transition-colors"
+              >
+                <ArrowLeft size={15} />
+                Volver al Inicio
+              </button>
+            </div>
+          )}
         </div>
 
         {/* ═══════════════════════════════════════════════════
             2. MÓDULO BUSCADOR
         ═══════════════════════════════════════════════════ */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6">
+        <div className={isEmbedded ? "bg-slate-50/70 rounded-xl border border-slate-200 p-6" : "bg-white rounded-xl shadow-sm border border-gray-200 p-6 md:p-8"}>
 
           {/* Fila 1 – Campos de filtro */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-6">
 
             {/* Buscador */}
-            <div className="relative">
-              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            <div className="relative flex items-center">
+              <Search className="absolute left-4 w-5 h-5 text-slate-400 pointer-events-none flex-shrink-0" />
               <input
                 type="text"
                 placeholder="Buscar por RUT o Nombre"
                 value={busqueda}
                 onChange={e => setBusqueda(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg py-2.5 pl-9 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-[#00a0df] focus:border-transparent transition-all"
+                className="w-full pl-12 pr-10 py-3 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-800 transition-all focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00a0df] focus:border-[#00a0df]"
               />
               {busqueda && (
                 <button
                   onClick={() => setBusqueda('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
                 >
-                  <X size={13} />
+                  <X size={15} />
                 </button>
               )}
             </div>
 
             {/* Dropdown Sector */}
-            <div className="relative">
-              <MapPin size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            <div className="relative flex items-center">
+              <MapPin className="absolute left-4 w-5 h-5 text-slate-400 pointer-events-none flex-shrink-0" />
               <select
                 value={filtroSector}
                 onChange={e => setFiltroSector(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg py-2.5 pl-9 pr-4 text-sm appearance-none bg-white focus:outline-none focus:ring-2 focus:ring-[#00a0df] focus:border-transparent transition-all cursor-pointer"
+                className="w-full pl-12 pr-8 py-3 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-800 transition-all focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00a0df] focus:border-[#00a0df] cursor-pointer"
               >
                 {SECTORES_OPTS.map(s => <option key={s}>{s}</option>)}
               </select>
             </div>
 
             {/* Dropdown Matrona */}
-            <div className="relative">
-              <User size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+            <div className="relative flex items-center">
+              <User className="absolute left-4 w-5 h-5 text-slate-400 pointer-events-none flex-shrink-0" />
               <select
                 value={filtroMatrona}
                 onChange={e => setFiltroMatrona(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg py-2.5 pl-9 pr-4 text-sm appearance-none bg-white focus:outline-none focus:ring-2 focus:ring-[#00a0df] focus:border-transparent transition-all cursor-pointer"
+                className="w-full pl-12 pr-8 py-3 bg-white border border-slate-200 rounded-xl text-sm font-medium text-slate-800 transition-all focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00a0df] focus:border-[#00a0df] cursor-pointer"
               >
                 {MATRONAS_OPTS.map(m => <option key={m}>{m}</option>)}
               </select>
@@ -645,30 +467,18 @@ export default function RecepcionSecretaria() {
             <button
               onClick={limpiarFiltros}
               disabled={!hayFiltros}
-              className="flex items-center gap-1.5 bg-slate-100 text-slate-700 px-5 py-2.5 rounded-lg font-medium text-sm hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+              className="flex items-center gap-2 bg-slate-100 text-gray-700 px-6 py-2.5 rounded-xl font-semibold text-sm hover:bg-slate-200 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
-              <Trash2 size={14} />
-              Limpiar filtros
+              <Trash2 size={15} />
+              <span>Limpiar filtros</span>
             </button>
 
             {/* Buscar */}
             <button
-              className="flex items-center gap-1.5 text-white px-6 py-2.5 rounded-lg font-medium text-sm transition-colors"
-              style={{ backgroundColor: '#00a0df' }}
-              onMouseEnter={e => e.currentTarget.style.backgroundColor = '#0091cc'}
-              onMouseLeave={e => e.currentTarget.style.backgroundColor = '#00a0df'}
+              className="flex items-center gap-2 text-white px-7 py-2.5 rounded-xl font-bold text-sm bg-sky-600 hover:bg-sky-700 active:bg-sky-800 shadow-sm transition-all"
             >
-              <Search size={14} />
-              Buscar
-            </button>
-
-            {/* Registrar Nueva Paciente */}
-            <button
-              onClick={() => setModalOpen(true)}
-              className="flex items-center gap-1.5 text-white px-5 py-2.5 rounded-lg font-medium text-sm transition-colors bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 shadow-sm"
-            >
-              <UserPlus size={14} />
-              Registrar Nueva Paciente
+              <Search size={15} />
+              <span>Buscar</span>
             </button>
           </div>
         </div>
@@ -676,19 +486,18 @@ export default function RecepcionSecretaria() {
         {/* ═══════════════════════════════════════════════════
             3. TABLA DE CITAS
         ═══════════════════════════════════════════════════ */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div className={isEmbedded ? "bg-white rounded-xl border border-slate-200 overflow-hidden" : "bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden"}>
 
           {/* Sub-encabezado */}
-          <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-            <p className="text-sm font-semibold text-slate-700">
+          <div className="p-6 md:p-8 pb-4 border-b border-gray-100 flex items-center justify-between">
+            <p className="text-base font-bold text-gray-800">
               Agenda del día
-              <span className="ml-2 text-slate-400 font-normal">
+              <span className="ml-2 text-slate-400 font-normal text-sm">
                 — {citasFiltradas.length} {citasFiltradas.length === 1 ? 'cita' : 'citas'}
               </span>
             </p>
             {hayFiltros && (
-              <span className="text-xs font-medium px-2.5 py-1 rounded-full border"
-                style={{ color: '#00a0df', borderColor: '#b3e4f7', backgroundColor: '#e6f5fc' }}>
+              <span className="text-xs font-semibold px-3 py-1 rounded-full border border-sky-200 text-sky-700 bg-sky-50">
                 Filtros activos
               </span>
             )}
@@ -852,14 +661,6 @@ export default function RecepcionSecretaria() {
         </div>
 
       </div>{/* /max-w-7xl */}
-
-      {/* MODAL */}
-      {modalOpen && (
-        <ModalRegistrarPaciente
-          onClose={() => setModalOpen(false)}
-          onGuardar={guardarPaciente}
-        />
-      )}
 
       {/* TOAST */}
       {toast && (

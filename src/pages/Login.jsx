@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 export default function Login() {
   const navigate = useNavigate();
+  const { login } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -21,40 +23,39 @@ export default function Login() {
 
     setIsLoading(true);
 
-    // Simulate Cognito / Network authentication call
     try {
-      await new Promise((resolve, reject) => {
-        setTimeout(() => {
-          // Mock verification
-          if (username.trim() === 'admin@cesfam.cl' && password === '123456') {
-            resolve({
-              email: 'admin@cesfam.cl',
-              name: 'Paloma Riquelme',
-              role: 'Matrona',
-              avatar: 'PR'
-            });
-          } else {
-            reject(new Error('Credenciales inválidas. Por favor verifique su Correo/RUT o Contraseña.'));
-          }
-        }, 1500); // 1.5 seconds simulation
+      const cleanUser = username.trim().toLowerCase();
+      let assignedRole = 'matrona';
+
+      if (cleanUser.includes('secretaria') || cleanUser.includes('some')) {
+        assignedRole = 'secretaria';
+      } else if (cleanUser.includes('medico') || cleanUser.includes('doctor')) {
+        assignedRole = 'medico';
+      }
+
+      await login({
+        email: cleanUser,
+        password,
+        role: assignedRole,
       });
 
-      // Save mockup session details to localStorage
-      localStorage.setItem(
-        'cesfam_auth',
-        JSON.stringify({
-          email: 'admin@cesfam.cl',
-          name: 'Paloma Riquelme',
-          role: 'Matrona',
-          avatar: 'PR',
-          authenticatedAt: new Date().toISOString()
-        })
-      );
-
-      // Redirect to main layout dashboard
+      // Redirigir al dashboard principal
       navigate('/');
     } catch (err) {
       setError(err.message || 'Error de conexión. Intente nuevamente.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleQuickLogin = async (roleKey) => {
+    setIsLoading(true);
+    try {
+      await login({
+        email: roleKey === 'secretaria' ? 'secretaria@cesfam.cl' : 'admin@cesfam.cl',
+        role: roleKey,
+      });
+      navigate('/');
     } finally {
       setIsLoading(false);
     }
@@ -203,6 +204,49 @@ export default function Login() {
                   </>
                 )}
               </button>
+
+              {/* Acceso Rápido para Pruebas RBAC / Cognito */}
+              <div style={{ marginTop: '1.25rem', paddingTop: '1.25rem', borderTop: '1px solid #e2e8f0', textAlign: 'center' }}>
+                <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600, display: 'block', marginBottom: '0.6rem' }}>
+                  Acceso Rápido de Prueba (RBAC):
+                </span>
+                <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center' }}>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickLogin('matrona')}
+                    disabled={isLoading}
+                    style={{
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      padding: '0.4rem 0.75rem',
+                      borderRadius: '8px',
+                      backgroundColor: '#f0f9ff',
+                      color: '#0284c7',
+                      border: '1px solid #bae6fd',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    🌸 Matrona (Clínico)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleQuickLogin('secretaria')}
+                    disabled={isLoading}
+                    style={{
+                      fontSize: '0.75rem',
+                      fontWeight: 700,
+                      padding: '0.4rem 0.75rem',
+                      borderRadius: '8px',
+                      backgroundColor: '#f8fafc',
+                      color: '#334155',
+                      border: '1px solid #cbd5e1',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    📋 Secretaria (SOME)
+                  </button>
+                </div>
+              </div>
             </form>
 
             <div className="login-cognito-badge">

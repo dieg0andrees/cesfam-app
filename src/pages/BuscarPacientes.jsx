@@ -1,57 +1,27 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { apiClient } from '../api/axiosConfig';
 import { calcularEdad, formatearFecha } from '../utils/dateUtils';
+import { useAuth } from '../context/AuthContext';
 
 export default function BuscarPacientes() {
-  const navigate = useNavigate();
+  const { user, isClinico, switchRole } = useAuth();
 
   // Estados del Buscador
   const [searchQuery, setSearchQuery] = useState('');
   const [filterType, setFilterType] = useState('all'); // 'all' | 'activa' | 'pasiva'
   const [results, setResults] = useState([]);
   const [cargando, setCargando] = useState(false);
-  const [hasSearched, setHasSearched] = useState(false);
   const [error, setError] = useState(null);
 
-  // ── LÓGICA DE CONTROL DE ACCESO POR ROLES (RBAC) ──────────────────────────
-  // Lee la sesión actual desde cesfam_auth o userRole
-  const [userRole, setUserRole] = useState(() => {
-    try {
-      const auth = localStorage.getItem('cesfam_auth');
-      if (auth) {
-        const parsed = JSON.parse(auth);
-        if (parsed.role) return parsed.role;
-      }
-    } catch {
-      // ignore
-    }
-    return localStorage.getItem('userRole') || 'Secretaria';
-  });
-
-  // Determina si el rol tiene privilegios clínicos para ver Historial Médico
-  const isClinico = userRole.toLowerCase().includes('matrona') ||
-                    userRole.toLowerCase().includes('medico') ||
-                    userRole.toLowerCase().includes('médico') ||
-                    userRole.toLowerCase().includes('profesional');
+  const userRole = user?.rol || user?.role || 'Secretaria';
 
   // Simulación de entorno de depuración / QA para pruebas de RBAC
   const isDevMode = import.meta.env.DEV ?? true;
 
   // Conmutador interactivo para pruebas de roles en modo desarrollo
   const handleCambiarRol = (nuevoRol) => {
-    setUserRole(nuevoRol);
-    localStorage.setItem('userRole', nuevoRol);
-    try {
-      const auth = localStorage.getItem('cesfam_auth');
-      if (auth) {
-        const parsed = JSON.parse(auth);
-        parsed.role = nuevoRol;
-        localStorage.setItem('cesfam_auth', JSON.stringify(parsed));
-      }
-    } catch {
-      // ignore
-    }
+    switchRole(nuevoRol);
   };
 
   // ── Conexión a GET /pacientes/buscar?q=... ───────────────────────────────
@@ -63,7 +33,6 @@ export default function BuscarPacientes() {
         params: { q: queryTerm.trim() }
       });
       setResults(response.data || []);
-      setHasSearched(true);
     } catch (err) {
       console.error('[BuscarPacientes] Error al consultar API:', err);
       setError('Error al conectar con el servidor de búsqueda de pacientes.');
@@ -74,8 +43,23 @@ export default function BuscarPacientes() {
 
   // Carga inicial de pacientes
   useEffect(() => {
-    fetchPacientes('');
-  }, [fetchPacientes]);
+    let cancelado = false;
+    apiClient
+      .get('/pacientes/buscar', { params: { q: '' } })
+      .then(res => {
+        if (!cancelado) setResults(res.data || []);
+      })
+      .catch(err => {
+        if (!cancelado) {
+          console.error('[BuscarPacientes] Error inicial al cargar:', err);
+          setError('Error al conectar con el servidor de búsqueda de pacientes.');
+        }
+      });
+
+    return () => {
+      cancelado = true;
+    };
+  }, []);
 
   const handleSearch = (e) => {
     if (e) e.preventDefault();
@@ -341,8 +325,8 @@ export default function BuscarPacientes() {
                             Ver Datos Personales
                           </Link>
 
-                          {/* 2. Botón "Ver Historial Médico" (SOLO visible si rol es Matrona/Clínico) */}
-                          {isClinico ? (
+                          {/* 2. Botón "Ver Historial Médico" (ÚNICAMENTE visible si rol es Matrona/Clínico; totalmente oculto para Secretaria) */}
+                          {isClinico && (
                             <Link
                               to={`/pacientes/${patient.id_paciente}/historial`}
                               className="btn-action text-xs"
@@ -362,13 +346,6 @@ export default function BuscarPacientes() {
                               </svg>
                               Ver Historial Médico
                             </Link>
-                          ) : (
-                            <span 
-                              className="text-xs text-slate-400 bg-slate-100 px-2 py-1 rounded-md border border-slate-200" 
-                              title="Historial clínico confidencial según Ley N° 20.584"
-                            >
-                              🔒 Historial Privado
-                            </span>
                           )}
                         </div>
                       </td>
