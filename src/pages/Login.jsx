@@ -1,262 +1,436 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import {
+  User,
+  Lock,
+  KeyRound,
+  Eye,
+  EyeOff,
+  ShieldCheck,
+  AlertCircle,
+  Hospital,
+  CheckCircle2,
+  Loader2,
+  HeartPulse,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
+/**
+ * ═════════════════════════════════════════════════════════════════════════════
+ * CAMPO DE FORMULARIO CON ÍCONO (patrón estándar CESFAM)
+ * El ícono se posiciona en absoluto a la izquierda y el input usa pl-10
+ * obligatoriamente para que el texto nunca colisione con el ícono.
+ * Definido fuera de Login para evitar re-montajes (pérdida de foco) en cada render.
+ * ═════════════════════════════════════════════════════════════════════════════
+ */
+function IconInput({ id, label, icon: Icon, toggleable = false, visible, onToggle, ...inputProps }) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium text-gray-700 mb-1.5">
+        {label}
+      </label>
+      <div className="relative">
+        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+          <Icon className="h-5 w-5 text-gray-400" aria-hidden="true" />
+        </div>
+        <input
+          id={id}
+          className={`block w-full pl-10 ${toggleable ? 'pr-10' : 'pr-3'} py-3 border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 sm:text-sm transition-colors disabled:bg-gray-50 disabled:text-gray-500`}
+          {...inputProps}
+        />
+        {toggleable && (
+          <button
+            type="button"
+            onClick={onToggle}
+            tabIndex={-1}
+            className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 transition-colors cursor-pointer"
+            aria-label={visible ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+          >
+            {visible ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const PRIMARY_BUTTON =
+  'w-full flex justify-center items-center gap-2 py-3 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed';
+
+/**
+ * ═════════════════════════════════════════════════════════════════════════════
+ * PANTALLA DE LOGIN INSTITUCIONAL CESFAM & FLUJO DE DESAFÍO COGNITO
+ * Manejo de inicio de sesión JWT, RBAC y desafío FORCE_CHANGE_PASSWORD
+ * Layout: Split-Screen (formulario a la izquierda, visual corporativo a la derecha)
+ * ═════════════════════════════════════════════════════════════════════════════
+ */
 export default function Login() {
   const navigate = useNavigate();
-  const { login } = useAuth();
+  const location = useLocation();
+  const { login, completeNewPasswordChallenge, user, isAuthenticated, isLoading: authLoading } = useAuth();
+
+  // Estados del formulario regular de autenticación
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [infoMessage, setInfoMessage] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
-  const handleLogin = async (e) => {
-    e.preventDefault();
-    setError('');
-    setInfoMessage('');
+  // Estados del flujo de desafío (FORCE_CHANGE_PASSWORD / newPasswordRequired)
+  const [isChallengeMode, setIsChallengeMode] = useState(false);
+  const [cognitoChallengeUser, setCognitoChallengeUser] = useState(null);
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-    if (!username.trim() || !password.trim()) {
-      setError('Por favor, complete todos los campos obligatorios.');
+  // Estados de interfaz y feedback
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
+
+  /**
+   * Redirección inteligente al dashboard correspondiente según el rol RBAC
+   */
+  const redirectByRole = (role) => {
+    const fromPath = location.state?.from?.pathname;
+    if (fromPath && fromPath !== '/login') {
+      navigate(fromPath, { replace: true });
       return;
     }
 
-    setIsLoading(true);
+    const normalizedRole = String(role || '').toLowerCase();
+    if (normalizedRole === 'admin' || normalizedRole === 'administrador') {
+      navigate('/admin', { replace: true });
+    } else {
+      // Tanto Matrona como Secretaria cuentan con su vista adaptada en '/'
+      navigate('/', { replace: true });
+    }
+  };
+
+  // Redirigir si ya existe una sesión activa
+  useEffect(() => {
+    if (isAuthenticated && user) {
+      redirectByRole(user.rol);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated, user]);
+
+  /**
+   * Traduce excepciones de AWS Cognito a mensajes legibles en español
+   */
+  const parseCognitoError = (err) => {
+    if (!err) return 'Ocurrió un error inesperado al procesar la solicitud.';
+    const code = err.code || err.name || '';
+    const msg = err.message || '';
+
+    switch (code) {
+      case 'NotAuthorizedException':
+        return 'Usuario o contraseña incorrectos. Verifique sus credenciales.';
+      case 'UserNotFoundException':
+        return 'El usuario ingresado no existe en el registro del CESFAM.';
+      case 'InvalidPasswordException':
+        return 'La contraseña debe contener al menos 8 caracteres, mayúsculas, minúsculas y números.';
+      case 'PasswordResetRequiredException':
+        return 'Su contraseña ha expirado y requiere ser restablecida.';
+      case 'LimitExceededException':
+        return 'Demasiados intentos fallidos. Por seguridad, intente en unos minutos.';
+      case 'UserNotConfirmedException':
+        return 'La cuenta aún no se encuentra confirmada.';
+      case 'InvalidParameterException':
+        return 'Uno o más parámetros ingresados no son válidos.';
+      default:
+        return msg || 'Error de conexión con AWS Cognito. Intente nuevamente.';
+    }
+  };
+
+  /**
+   * Manejador de inicio de sesión estándar
+   */
+  const handleSubmitLogin = async (e) => {
+    e.preventDefault();
+    setErrorMessage('');
+    setSuccessMessage('');
+
+    if (!username.trim() || !password) {
+      setErrorMessage('Por favor ingrese su usuario/correo y contraseña.');
+      return;
+    }
+
+    setSubmitting(true);
 
     try {
-      const cleanUser = username.trim().toLowerCase();
-      let assignedRole = 'matrona';
+      const response = await login(username, password);
 
-      if (cleanUser.includes('secretaria') || cleanUser.includes('some')) {
-        assignedRole = 'secretaria';
-      } else if (cleanUser.includes('medico') || cleanUser.includes('doctor')) {
-        assignedRole = 'medico';
+      // Verificación de desafío FORCE_CHANGE_PASSWORD
+      if (response?.challengeName === 'NEW_PASSWORD_REQUIRED') {
+        setCognitoChallengeUser(response.cognitoUser);
+        setIsChallengeMode(true);
+        setSuccessMessage(
+          'Su cuenta fue creada con una contraseña temporal. Por seguridad del CESFAM, defina su nueva clave definitiva.'
+        );
+      } else if (response?.user) {
+        // Autenticación exitosa directa
+        redirectByRole(response.user.rol);
       }
-
-      await login({
-        email: cleanUser,
-        password,
-        role: assignedRole,
-      });
-
-      // Redirigir al dashboard principal
-      navigate('/');
     } catch (err) {
-      setError(err.message || 'Error de conexión. Intente nuevamente.');
+      console.error('[Login] Error de autenticación:', err);
+      setErrorMessage(parseCognitoError(err));
     } finally {
-      setIsLoading(false);
+      setSubmitting(false);
     }
   };
 
-  const handleQuickLogin = async (roleKey) => {
-    setIsLoading(true);
+  /**
+   * Manejador del desafío: completeNewPasswordChallenge
+   */
+  const handleSubmitNewPassword = async (e) => {
+    e.preventDefault();
+    setErrorMessage('');
+
+    if (!newPassword || !confirmPassword) {
+      setErrorMessage('Por favor ingrese y confirme su nueva contraseña.');
+      return;
+    }
+
+    if (newPassword.length < 8) {
+      setErrorMessage('La nueva contraseña debe tener al menos 8 caracteres.');
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setErrorMessage('Las contraseñas no coinciden. Por favor verifique.');
+      return;
+    }
+
+    setSubmitting(true);
+
     try {
-      await login({
-        email: roleKey === 'secretaria' ? 'secretaria@cesfam.cl' : 'admin@cesfam.cl',
-        role: roleKey,
-      });
-      navigate('/');
+      // Pasamos un objeto vacío {} como requiredAttributes para evitar enviar email u otros atributos inmutables
+      const result = await completeNewPasswordChallenge(
+        cognitoChallengeUser,
+        newPassword,
+        {}
+      );
+
+      // Clave cambiada y sesión JWT establecida
+      redirectByRole(result.user?.rol);
+    } catch (err) {
+      console.error('[Login] Error completando desafío de contraseña:', err);
+      setErrorMessage(parseCognitoError(err));
     } finally {
-      setIsLoading(false);
+      setSubmitting(false);
     }
   };
 
-  const handleForgotPassword = () => {
-    setError('');
-    setInfoMessage(
-      'Para restablecer su contraseña, póngase en contacto con el administrador de TI de su CESFAM o proceda al flujo de autoservicio de AWS Cognito.'
-    );
+  /**
+   * Permite volver al login estándar cancelando el flujo de cambio
+   */
+  const handleCancelChallenge = () => {
+    setIsChallengeMode(false);
+    setCognitoChallengeUser(null);
+    setNewPassword('');
+    setConfirmPassword('');
+    setPassword('');
+    setErrorMessage('');
+    setSuccessMessage('');
   };
+
+  const isProcessing = submitting || authLoading;
 
   return (
-    <div className="login-container">
-      {/* Left Column: Institutional Banner & Illustration */}
-      <div className="login-banner-side">
-        <div className="login-banner-header">
-          <div className="login-banner-brand-icon">
-            <span>♀</span>
+    <div className="flex min-h-screen w-full">
+      {/* ═════════════════════════════════════════════════════════════════════
+          LADO IZQUIERDO: FORMULARIO
+      ═════════════════════════════════════════════════════════════════════ */}
+      <div className="w-full lg:w-1/2 flex items-center justify-center bg-white px-8 sm:px-16 md:px-24 py-12">
+        <div className="max-w-md w-full">
+          {/* Marca institucional */}
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm">
+              <Hospital className="h-6 w-6" />
+            </div>
+            <span className="text-sm font-semibold tracking-wide text-gray-700">
+              CESFAM • Portal Clínico
+            </span>
           </div>
-          <span className="login-banner-brand-name">CESFAM • Portal Clínico</span>
-        </div>
 
-        <div className="login-banner-content">
-          <h1 className="login-banner-title">Atención de salud integrada para toda la familia</h1>
-          <p className="login-banner-desc">
-            Acceso unificado para el personal de salud. Registra consultas, agenda controles y 
-            realiza el seguimiento clínico integral de la comunidad de forma segura.
-          </p>
-
-          <div className="login-banner-graphic-wrapper">
-            <img 
-              src="/login_banner.jpg" 
-              alt="Ilustración CESFAM" 
-              className="login-banner-graphic"
-            />
+          {/* Encabezado */}
+          <div className="mt-10">
+            <h1 className="text-3xl font-bold text-gray-900">
+              {isChallengeMode ? 'Defina su nueva contraseña' : 'Iniciar sesión'}
+            </h1>
+            <p className="mt-2 text-gray-500">
+              {isChallengeMode
+                ? 'Por seguridad, debe reemplazar su contraseña temporal antes de continuar.'
+                : 'Ingrese sus credenciales institucionales para acceder al sistema.'}
+            </p>
           </div>
-        </div>
 
-        <div className="login-banner-footer">
-          <span>© 2026 CESFAM Digital</span>
-          <span>v2.4.0</span>
+          {/* Alertas */}
+          {errorMessage && (
+            <div
+              role="alert"
+              className="mt-6 flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+            >
+              <AlertCircle className="h-5 w-5 flex-shrink-0 text-red-500" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
+          {successMessage && (
+            <div
+              role="status"
+              className="mt-6 flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800"
+            >
+              <KeyRound className="h-5 w-5 flex-shrink-0 text-amber-500" />
+              <span>{successMessage}</span>
+            </div>
+          )}
+
+          {/* ═══════════════════════════════════════════════════════════════
+              VISTA 1: INICIO DE SESIÓN
+          ═══════════════════════════════════════════════════════════════ */}
+          {!isChallengeMode ? (
+            <form onSubmit={handleSubmitLogin} className="space-y-6 mt-8" noValidate>
+              <IconInput
+                id="username"
+                label="Usuario o correo institucional"
+                icon={User}
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="usuario@cesfam.cl"
+                autoComplete="username"
+                disabled={isProcessing}
+                required
+              />
+
+              <IconInput
+                id="password"
+                label="Contraseña"
+                icon={Lock}
+                type={showPassword ? 'text' : 'password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                autoComplete="current-password"
+                disabled={isProcessing}
+                required
+                toggleable
+                visible={showPassword}
+                onToggle={() => setShowPassword((v) => !v)}
+              />
+
+              <button type="submit" disabled={isProcessing} className={PRIMARY_BUTTON}>
+                {isProcessing ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Validando credenciales...
+                  </>
+                ) : (
+                  'Ingresar al portal'
+                )}
+              </button>
+            </form>
+          ) : (
+            /* ═══════════════════════════════════════════════════════════════
+                VISTA 2: DESAFÍO NEW_PASSWORD_REQUIRED (FORCE_CHANGE_PASSWORD)
+            ═══════════════════════════════════════════════════════════════ */
+            <form onSubmit={handleSubmitNewPassword} className="space-y-6 mt-8" noValidate>
+              <div className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600">
+                <ShieldCheck className="h-4 w-4 flex-shrink-0 text-blue-600" />
+                <span>
+                  Usuario: <strong className="font-semibold text-gray-900">{username}</strong>
+                </span>
+              </div>
+
+              <IconInput
+                id="newPassword"
+                label="Nueva contraseña"
+                icon={KeyRound}
+                type={showNewPassword ? 'text' : 'password'}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Mínimo 8 caracteres"
+                autoComplete="new-password"
+                disabled={isProcessing}
+                required
+                toggleable
+                visible={showNewPassword}
+                onToggle={() => setShowNewPassword((v) => !v)}
+              />
+
+              <IconInput
+                id="confirmPassword"
+                label="Confirmar nueva contraseña"
+                icon={CheckCircle2}
+                type={showConfirmPassword ? 'text' : 'password'}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Repita la contraseña"
+                autoComplete="new-password"
+                disabled={isProcessing}
+                required
+                toggleable
+                visible={showConfirmPassword}
+                onToggle={() => setShowConfirmPassword((v) => !v)}
+              />
+
+              <ul className="list-disc space-y-1 pl-5 text-xs text-gray-500">
+                <li>Mínimo 8 caracteres.</li>
+                <li>Debe incluir mayúsculas, minúsculas y números.</li>
+              </ul>
+
+              <div className="space-y-3">
+                <button type="submit" disabled={isProcessing} className={PRIMARY_BUTTON}>
+                  {isProcessing ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Estableciendo contraseña...
+                    </>
+                  ) : (
+                    'Establecer contraseña e ingresar'
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancelChallenge}
+                  disabled={isProcessing}
+                  className="w-full py-2 text-sm font-medium text-gray-500 hover:text-gray-700 transition-colors cursor-pointer"
+                >
+                  Volver al inicio de sesión
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* Footer */}
+          <div className="mt-10 flex items-center gap-2 border-t border-gray-100 pt-6 text-xs text-gray-400">
+            <ShieldCheck className="h-4 w-4 text-emerald-500" />
+            <span>Acceso protegido con AWS Cognito</span>
+          </div>
         </div>
       </div>
 
-      {/* Right Column: Authentication Form */}
-      <div className="login-form-side">
-        <div className="login-form-wrapper">
-          <div className="login-header-group">
-            <h2 className="login-title">Iniciar Sesión</h2>
-            <p className="login-subtitle">Ingrese sus credenciales para acceder al sistema clínico</p>
-          </div>
+      {/* ═════════════════════════════════════════════════════════════════════
+          LADO DERECHO: VISUAL CORPORATIVO (oculto en móviles)
+      ═════════════════════════════════════════════════════════════════════ */}
+      <div className="hidden lg:flex w-1/2 bg-blue-50 relative overflow-hidden items-center justify-center">
+        <img
+          src="/login_banner.jpg"
+          alt="Atención de salud familiar CESFAM"
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+        {/* Velo de color para legibilidad del texto */}
+        <div className="absolute inset-0 bg-gradient-to-t from-blue-900/80 via-blue-800/30 to-transparent" />
 
-          <div className="login-card">
-            {/* Error Message */}
-            {error && (
-              <div className="login-error-banner">
-                <span className="login-error-icon">⚠️</span>
-                <span>{error}</span>
-              </div>
-            )}
-
-            {/* Info Message (Cognito recovery details) */}
-            {infoMessage && (
-              <div className="alert-banner" style={{ margin: 0, flexDirection: 'column', alignItems: 'flex-start', gap: '0.5rem' }}>
-                <div style={{ display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontWeight: 700, fontSize: '0.85rem' }}>Recuperación de Cuenta</span>
-                  <button className="btn-alert-close" onClick={() => setInfoMessage('')}>×</button>
-                </div>
-                <span style={{ fontSize: '0.825rem', lineHeight: '1.4' }}>{infoMessage}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleLogin} className="login-form">
-              {/* Username Input */}
-              <div className="form-group">
-                <label className="form-label" htmlFor="username">
-                  Correo Electrónico o RUT
-                </label>
-                <input
-                  id="username"
-                  type="text"
-                  className="form-input"
-                  placeholder="ejemplo@cesfam.cl o 12.345.678-9"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  disabled={isLoading}
-                  autoComplete="username"
-                  required
-                />
-              </div>
-
-              {/* Password Input */}
-              <div className="form-group">
-                <label className="form-label" htmlFor="password">
-                  Contraseña
-                </label>
-                <input
-                  id="password"
-                  type="password"
-                  className="form-input"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  disabled={isLoading}
-                  autoComplete="current-password"
-                  required
-                />
-              </div>
-
-              {/* Options & Forgot Password */}
-              <div className="login-form-options">
-                <label className="checkbox-container" style={{ paddingLeft: '1.75rem', fontSize: '0.85rem' }}>
-                  Recordar sesión
-                  <input type="checkbox" />
-                  <span className="checkmark" style={{ top: '0px' }}></span>
-                </label>
-                <button
-                  type="button"
-                  onClick={handleForgotPassword}
-                  className="login-forgot-btn"
-                  disabled={isLoading}
-                >
-                  ¿Olvidó su contraseña?
-                </button>
-              </div>
-
-              {/* Submit Button */}
-              <button
-                type="submit"
-                className="btn-login"
-                disabled={isLoading}
-              >
-                {isLoading ? (
-                  <>
-                    <div className="spinner"></div>
-                    <span>Validando...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Ingresar al Portal</span>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <line x1="5" y1="12" x2="19" y2="12"></line>
-                      <polyline points="12 5 19 12 12 19"></polyline>
-                    </svg>
-                  </>
-                )}
-              </button>
-
-              {/* Acceso Rápido para Pruebas RBAC / Cognito */}
-              <div style={{ marginTop: '1.25rem', paddingTop: '1.25rem', borderTop: '1px solid #e2e8f0', textAlign: 'center' }}>
-                <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600, display: 'block', marginBottom: '0.6rem' }}>
-                  Acceso Rápido de Prueba (RBAC):
-                </span>
-                <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center' }}>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickLogin('matrona')}
-                    disabled={isLoading}
-                    style={{
-                      fontSize: '0.75rem',
-                      fontWeight: 700,
-                      padding: '0.4rem 0.75rem',
-                      borderRadius: '8px',
-                      backgroundColor: '#f0f9ff',
-                      color: '#0284c7',
-                      border: '1px solid #bae6fd',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    🌸 Matrona (Clínico)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleQuickLogin('secretaria')}
-                    disabled={isLoading}
-                    style={{
-                      fontSize: '0.75rem',
-                      fontWeight: 700,
-                      padding: '0.4rem 0.75rem',
-                      borderRadius: '8px',
-                      backgroundColor: '#f8fafc',
-                      color: '#334155',
-                      border: '1px solid #cbd5e1',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    📋 Secretaria (SOME)
-                  </button>
-                </div>
-              </div>
-            </form>
-
-            <div className="login-cognito-badge">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-                <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-              </svg>
-              <span>Protegido con AWS Cognito MFA</span>
-            </div>
-          </div>
+        <div className="relative z-10 mt-auto w-full p-12 text-white">
+          <HeartPulse className="h-10 w-10 text-blue-200" />
+          <h2 className="mt-4 text-3xl font-bold leading-tight">
+            Atención de salud integrada para toda la familia
+          </h2>
+          <p className="mt-3 max-w-lg text-blue-100">
+            Registra consultas, agenda controles y realiza el seguimiento clínico de la comunidad de forma segura.
+          </p>
         </div>
       </div>
     </div>

@@ -36,11 +36,16 @@
   --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Reset and Base Styles */
-* {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
+/* Reset and Base Styles
+   IMPORTANTE: el reset debe vivir dentro de @layer base. En Tailwind v4 las utilidades
+   están en @layer utilities y cualquier regla SIN capa les gana siempre, lo que anulaba
+   silenciosamente clases como pl-10, space-y-6, mt-4, p-8, etc. */
+@layer base {
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
 }
 
 body {

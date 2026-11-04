@@ -173,11 +173,39 @@ function App() {
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Route>
 
-          {/* Mockups Portafolio - Referencia visual */}
-          <Route path="/mockups/admin" element={<AdminLayout />} />
-          <Route path="/mockups/admin/personal" element={<AdminLayout defaultView="users" />} />
-          <Route path="/mockups/admin/mantenedores" element={<AdminLayout defaultView="crud" />} />
-          <Route path="/mockups/admin/reportes" element={<AdminLayout defaultView="reports" />} />
+          {/* Mockups Portafolio - Referencia visual (Protegido con sesión activa) */}
+          <Route
+            path="/mockups/admin"
+            element={
+              <ProtectedRoute>
+                <AdminLayout />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/mockups/admin/personal"
+            element={
+              <ProtectedRoute>
+                <AdminLayout defaultView="users" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/mockups/admin/mantenedores"
+            element={
+              <ProtectedRoute>
+                <AdminLayout defaultView="crud" />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/mockups/admin/reportes"
+            element={
+              <ProtectedRoute>
+                <AdminLayout defaultView="reports" />
+              </ProtectedRoute>
+            }
+          />
 
           {/* Ruta Pública: Login */}
           <Route path="/login" element={<Login />} />
