@@ -8,6 +8,7 @@ import Pagination from '../../components/admin/Pagination';
 import EntityFormModal from '../../components/admin/EntityFormModal';
 import ConfirmDialog from '../../components/admin/ConfirmDialog';
 import StatusBadge from '../../components/admin/StatusBadge';
+import Chip from '../../components/admin/Chip';
 import RowActions from '../../components/admin/RowActions';
 import CampoActivo from '../../components/admin/CampoActivo';
 import FormField from '../../components/admin/FormField';
@@ -68,22 +69,7 @@ export default function BoxPage() {
       clave: 'codigo',
       encabezado: 'Código',
       ancho: '120px',
-      render: (fila) => (
-        <span
-          style={{
-            fontFamily: 'monospace',
-            fontWeight: 700,
-            fontSize: '0.825rem',
-            color: 'var(--primary-dark)',
-            backgroundColor: 'var(--primary-light)',
-            padding: '0.2rem 0.45rem',
-            borderRadius: '4px',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {fila.codigo}
-        </span>
-      ),
+      render: (fila) => <Chip variante="codigo">{fila.codigo}</Chip>,
     },
     {
       clave: 'nombre',

@@ -12,6 +12,8 @@ export const LARGO_MAXIMO = {
   descripcion: 255,
   codigo: 15,
   ubicacion: 100,
+  presentacion: 100,
+  contenidoPlantilla: 5000,
 };
 
 export function validarRequerido(valor) {
