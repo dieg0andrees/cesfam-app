@@ -37,3 +37,4 @@ backend/__pycache__/
 backend/venv/
 # Respaldos automáticos de migraciones SQLite (pueden contener datos clínicos)
 *.db.bak-*
+*.pyc
