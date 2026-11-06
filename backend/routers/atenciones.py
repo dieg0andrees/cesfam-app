@@ -1,13 +1,16 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from database import get_db
+from dependencies import ROLES_CLINICOS, require_roles
 from models.atencion_clinica import AtencionClinica
 from models.cita import Cita
 from schemas.atencion import AtencionCreate, AtencionResponse
 
+# RBAC: contenido clínico (motivo, anamnesis, diagnóstico) → sólo rol clínico.
 router = APIRouter(
     prefix="/atenciones",
-    tags=["Atenciones"]
+    tags=["Atenciones"],
+    dependencies=[Depends(require_roles(ROLES_CLINICOS))],
 )
 
 @router.post("/", response_model=AtencionResponse, status_code=status.HTTP_201_CREATED)

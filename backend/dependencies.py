@@ -5,6 +5,11 @@ RBAC híbrido:
   - Autenticación (identidad): AWS Cognito → ID Token JWT validado en security.py.
   - Autorización (permisos):   base de datos local → usuario_sistema.id_rol.
 Un token válido de Cognito NO basta: el email debe existir y estar activo en BD.
+
+Dependencias públicas:
+  - get_current_user            → 401 si no hay sesión válida.
+  - require_roles([...])        → 403 si el rol del usuario no está permitido.
+  - ROLES_CLINICOS / ROLES_PERSONAL → listas de roles estándar del CESFAM.
 """
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
@@ -68,3 +73,51 @@ def get_current_user(
         raise _CREDENTIALS_EXCEPTION
 
     return usuario
+
+
+# ─── RBAC: fábrica de dependencias por rol ─────────────────────────────────────
+
+# Nombres de rol tal como existen en la tabla rol_usuario.
+ROL_SECRETARIA = "Secretaria"
+ROL_MATRONA    = "Matrona"
+
+ROLES_CLINICOS = [ROL_MATRONA]                   # Fichas clínicas, diagnósticos, recetas
+ROLES_PERSONAL = [ROL_SECRETARIA, ROL_MATRONA]   # Búsqueda de pacientes, agenda, catálogos
+
+
+class require_roles:  # noqa: N801 — se usa como función: Depends(require_roles([...]))
+    """
+    Dependencia invocable que restringe un endpoint a una lista de roles.
+
+    Uso:
+        @router.post("/", dependencies=[Depends(require_roles(["Matrona"]))])
+        def endpoint(...): ...
+
+        # o, si el endpoint necesita el usuario:
+        def endpoint(current_user: UsuarioSistema = Depends(require_roles(["Matrona"]))): ...
+
+    - Sin token / token inválido / usuario inactivo → 401 (vía get_current_user).
+    - Usuario autenticado sin un rol permitido     → 403 "Privilegios insuficientes".
+
+    La comparación ignora mayúsculas y espacios extremos ("matrona" == "Matrona").
+    get_current_user se cachea por request, así que apilar varias require_roles
+    (router + endpoint) no repite la validación del token ni la consulta a BD.
+    """
+
+    def __init__(self, roles_permitidos: list[str]) -> None:
+        if not roles_permitidos:
+            raise ValueError("require_roles necesita al menos un rol permitido.")
+        self.roles_permitidos = list(roles_permitidos)
+        self._normalizados = {rol.strip().casefold() for rol in roles_permitidos}
+
+    def __call__(self, current_user: UsuarioSistema = Depends(get_current_user)) -> UsuarioSistema:
+        nombre_rol = current_user.rol.nombre if current_user.rol else ""
+        if nombre_rol.strip().casefold() not in self._normalizados:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Privilegios insuficientes",
+            )
+        return current_user
+
+    def __repr__(self) -> str:
+        return f"require_roles({self.roles_permitidos!r})"

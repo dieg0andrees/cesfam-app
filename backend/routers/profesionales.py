@@ -1,13 +1,16 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 from database import get_db
+from dependencies import ROLES_PERSONAL, require_roles
 import models.especialidad as model_especialidad
 import models.profesional as model_profesional
 import schemas.profesional as schemas
 
+# RBAC: listado de profesionales para agendar → personal autenticado del CESFAM.
 router = APIRouter(
     prefix="/profesionales",
-    tags=["Profesionales"]
+    tags=["Profesionales"],
+    dependencies=[Depends(require_roles(ROLES_PERSONAL))],
 )
 
 # --- Endpoints de Especialidades ---

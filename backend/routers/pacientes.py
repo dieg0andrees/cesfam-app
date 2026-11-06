@@ -19,8 +19,15 @@ from models.cita import Cita
 from models.atencion_clinica import AtencionClinica
 import schemas.paciente as schemas
 from database import get_db
+from dependencies import ROLES_CLINICOS, ROLES_PERSONAL, require_roles
 
-router = APIRouter(prefix="/pacientes", tags=["Pacientes"])
+# RBAC: búsqueda, ficha demográfica e inscripción → personal (Secretaria + Matrona).
+#       El historial clínico agrega una restricción adicional sólo para rol clínico.
+router = APIRouter(
+    prefix="/pacientes",
+    tags=["Pacientes"],
+    dependencies=[Depends(require_roles(ROLES_PERSONAL))],
+)
 
 
 # ── POST /pacientes/ ──────────────────────────────────────────────────────────
@@ -188,7 +195,11 @@ def buscar_pacientes(
 # ── GET /pacientes/{id_paciente}/historial ────────────────────────────────────
 # Retorna el historial clínico completo del paciente (JOIN AtencionClinica + Cita)
 
-@router.get("/{id_paciente}/historial", response_model=list[schemas.HistorialAtencionResponse])
+@router.get(
+    "/{id_paciente}/historial",
+    response_model=list[schemas.HistorialAtencionResponse],
+    dependencies=[Depends(require_roles(ROLES_CLINICOS))],  # Datos clínicos → sólo Matrona
+)
 def obtener_historial_paciente(
     id_paciente: int,
     db: Session = Depends(get_db),

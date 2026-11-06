@@ -10,6 +10,7 @@ poblar dropdowns y formularios.
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from database import get_db
+from dependencies import ROLES_PERSONAL, require_roles
 from models.catalogos import (
     Sector, Prevision, EstadoCivil, EstadoCita, RolUsuario, Region, Comuna,
 )
@@ -23,7 +24,12 @@ from schemas.catalogos import (
     ComunaCreate, ComunaResponse,
 )
 
-router = APIRouter(prefix="/catalogos", tags=["Catálogos"])
+# RBAC: catálogos de formularios → personal autenticado del CESFAM.
+router = APIRouter(
+    prefix="/catalogos",
+    tags=["Catálogos"],
+    dependencies=[Depends(require_roles(ROLES_PERSONAL))],
+)
 
 
 # ─── Helper genérico ──────────────────────────────────────────────────────────

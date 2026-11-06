@@ -11,6 +11,7 @@ Endpoints:
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from database import get_db
+from dependencies import ROLES_CLINICOS, require_roles
 from models.receta import Farmaco, Receta, RecetaDetalle
 from models.atencion_clinica import AtencionClinica
 from schemas.receta import (
@@ -18,7 +19,12 @@ from schemas.receta import (
     RecetaCreate, RecetaResponse,
 )
 
-router = APIRouter(prefix="/recetas", tags=["Recetas y Fármacos"])
+# RBAC: prescripción y catálogo farmacológico → sólo rol clínico.
+router = APIRouter(
+    prefix="/recetas",
+    tags=["Recetas y Fármacos"],
+    dependencies=[Depends(require_roles(ROLES_CLINICOS))],
+)
 
 
 # ─── Fármacos ─────────────────────────────────────────────────────────────────

@@ -27,10 +27,13 @@ import models.catalogos   as cat_models
 import models.paciente    as paciente_models
 import schemas.cita       as schemas
 from database import get_db
+from dependencies import ROLES_PERSONAL, require_roles
 
+# RBAC: agenda compartida (Secretaria agenda/recepciona, Matrona atiende).
 router = APIRouter(
     prefix="/citas",
     tags=["Citas"],
+    dependencies=[Depends(require_roles(ROLES_PERSONAL))],
 )
 
 
