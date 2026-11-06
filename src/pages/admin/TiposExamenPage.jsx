@@ -7,6 +7,7 @@ import Pagination from '../../components/admin/Pagination';
 import EntityFormModal from '../../components/admin/EntityFormModal';
 import ConfirmDialog from '../../components/admin/ConfirmDialog';
 import StatusBadge from '../../components/admin/StatusBadge';
+import Chip from '../../components/admin/Chip';
 import RowActions from '../../components/admin/RowActions';
 import CampoActivo from '../../components/admin/CampoActivo';
 import FormField from '../../components/admin/FormField';
@@ -63,22 +64,7 @@ export default function TiposExamenPage() {
       clave: 'categoria',
       encabezado: 'Categoría',
       ancho: '150px',
-      render: (fila) => (
-        <span
-          style={{
-            fontSize: '0.8rem',
-            color: '#475569',
-            backgroundColor: '#f1f5f9',
-            padding: '0.25rem 0.6rem',
-            borderRadius: 'var(--radius-sm)',
-            border: '1px solid var(--border)',
-            fontWeight: 500,
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {etiquetaDe(CATEGORIAS_EXAMEN, fila.categoria)}
-        </span>
-      ),
+      render: (fila) => <Chip>{etiquetaDe(CATEGORIAS_EXAMEN, fila.categoria)}</Chip>,
     },
     {
       clave: 'descripcion',
