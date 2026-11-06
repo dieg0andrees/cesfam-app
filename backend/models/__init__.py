@@ -8,7 +8,7 @@
 #   3. Entidades que dependen de catálogos (Profesional, Paciente)
 #   4. Entidades transaccionales (Cita, AtencionClinica)
 #   5. Flujo de recetas
-#   6. Usuario (depende de RolUsuario y Profesional)
+#   6. Usuario (depende de RolUsuario; Profesional y Paciente apuntan a él vía id_usuario)
 
 from database import Base
 

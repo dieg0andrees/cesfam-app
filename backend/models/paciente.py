@@ -31,7 +31,20 @@ class Paciente(Base):
     id_estado_civil = Column(Integer, ForeignKey("estado_civil.id_estado_civil"), nullable=True)
     id_comuna       = Column(Integer, ForeignKey("comuna.id_comuna"),            nullable=True)
 
+    # ── FK → UsuarioSistema (acceso del paciente al portal/PWA) ───────────────
+    # Nullable: la mayoría de los pacientes no tendrá cuenta de acceso.
+    # Unique:   una cuenta se asocia como máximo a un paciente (1:1).
+    id_usuario = Column(
+        Integer,
+        ForeignKey("usuario_sistema.id_usuario"),
+        nullable=True,
+        unique=True,
+        index=True,
+    )
+
     # ── Relaciones ─────────────────────────────────────────────────────────────
+    usuario      = relationship("UsuarioSistema", back_populates="paciente")
+
     sector       = relationship("Sector",      back_populates="pacientes")
     prevision    = relationship("Prevision",   back_populates="pacientes")
     estado_civil = relationship("EstadoCivil", back_populates="pacientes")

@@ -34,3 +34,6 @@ __pycache__/
 backend/cesfam.db
 backend/__pycache__/
 *.pyc
+backend/venv/
+# Respaldos automáticos de migraciones SQLite (pueden contener datos clínicos)
+*.db.bak-*

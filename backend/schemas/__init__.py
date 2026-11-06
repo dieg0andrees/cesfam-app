@@ -21,6 +21,7 @@ from schemas.receta import (
     RecetaCreate, RecetaResponse,
     RecetaDetalleCreate, RecetaDetalleResponse,
 )
+from schemas.usuario import UsuarioMeResponse
 
 __all__ = [
     # Cita
@@ -44,4 +45,6 @@ __all__ = [
     "FarmacoCreate", "FarmacoResponse",
     "RecetaCreate", "RecetaResponse",
     "RecetaDetalleCreate", "RecetaDetalleResponse",
+    # Usuario
+    "UsuarioMeResponse",
 ]

@@ -1,8 +1,11 @@
 """
 models/usuario.py — Modelo de usuario del sistema CESFAM.
 
-Vincula a un Profesional con un RolUsuario y almacena
-las credenciales de acceso (contraseña hasheada).
+Identidad de acceso desacoplada del dominio clínico:
+  - Las credenciales viven en AWS Cognito (no se almacenan contraseñas aquí).
+  - Esta tabla sólo vincula el email autenticado con un RolUsuario (RBAC).
+  - Inversión de FK: son Profesional y Paciente quienes apuntan a
+    usuario_sistema mediante su columna `id_usuario` (nullable + unique).
 """
 from sqlalchemy import Column, Integer, String, Boolean, ForeignKey, DateTime
 from sqlalchemy.orm import relationship
@@ -13,22 +16,22 @@ from database import Base
 class UsuarioSistema(Base):
     """
     Cuenta de acceso al sistema clínico.
-    Relación 1:1 con Profesional (un profesional tiene una cuenta).
+    Puede estar asociada (1:1) a un Profesional, a un Paciente, o a ninguno
+    (ej. un administrador sin ficha clínica).
     """
     __tablename__ = "usuario_sistema"
 
     id_usuario       = Column(Integer, primary_key=True, index=True)
     email            = Column(String(150), unique=True, nullable=False, index=True)
-    hashed_password  = Column(String(255), nullable=False)
     activo           = Column(Boolean, default=True, nullable=False)
     creado_en        = Column(DateTime(timezone=True), server_default=func.now())
 
     # FK → Rol
     id_rol = Column(Integer, ForeignKey("rol_usuario.id_rol"), nullable=False)
 
-    # FK → Profesional (opcional: un admin puede no ser profesional clínico)
-    id_profesional = Column(Integer, ForeignKey("profesional.id_profesional"), nullable=True, unique=True)
-
     # Relaciones
     rol         = relationship("RolUsuario", back_populates="usuarios")
-    profesional = relationship("Profesional", back_populates="usuario")
+
+    # Relaciones inversas 1:1 (la FK vive en profesional.id_usuario / paciente.id_usuario)
+    profesional = relationship("Profesional", back_populates="usuario", uselist=False)
+    paciente    = relationship("Paciente",    back_populates="usuario", uselist=False)
