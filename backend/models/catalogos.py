@@ -4,7 +4,7 @@ models/catalogos.py — Tablas de dominio / catálogos del sistema.
 Estas tablas almacenan valores fijos que se cargan una sola vez y
 son referenciadas por las entidades principales mediante FK.
 """
-from sqlalchemy import Column, Integer, String
+from sqlalchemy import Boolean, Column, Integer, String, true
 from sqlalchemy.orm import relationship
 from database import Base
 
@@ -78,6 +78,12 @@ class EstadoCita(Base):
 
     id_estado_cita = Column(Integer, primary_key=True, index=True)
     nombre         = Column(String(50), unique=True, nullable=False)
+
+    # ── Mantenedor de administración (migración 002) ──────────────────────────
+    descripcion    = Column(String(255), nullable=True)
+    color          = Column(String(7), nullable=True)   # Hex "#RRGGBB" del badge en el portal
+    # Baja lógica: un estado inactivo no se ofrece para nuevas citas, pero se conserva.
+    activo         = Column(Boolean, nullable=False, default=True, server_default=true())
 
     # Relaciones
     citas = relationship("Cita", back_populates="estado_cita")

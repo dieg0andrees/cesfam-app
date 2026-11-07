@@ -13,19 +13,32 @@ export const apiClient = axios.create({
   },
 });
 
-// Inyección automática del Bearer JWT en el encabezado Authorization
-apiClient.interceptors.request.use(
-  (config) => {
+/**
+ * Obtiene el ID Token vigente de la sesión de Cognito.
+ * getSession es asíncrono cuando el token expiró y debe renovarse con el
+ * refresh token, por eso se envuelve en una Promise y se espera su resultado.
+ */
+const obtenerIdToken = () =>
+  new Promise((resolve) => {
     const cognitoUser = userPool.getCurrentUser();
-    if (cognitoUser) {
-      cognitoUser.getSession((err, session) => {
-        if (!err && session?.isValid()) {
-          const idToken = session.getIdToken().getJwtToken();
-          if (idToken) {
-            config.headers.Authorization = `Bearer ${idToken}`;
-          }
-        }
-      });
+    if (!cognitoUser) {
+      resolve(null);
+      return;
+    }
+    cognitoUser.getSession((err, session) => {
+      resolve(!err && session?.isValid() ? session.getIdToken().getJwtToken() : null);
+    });
+  });
+
+// Inyección automática del Bearer JWT en el encabezado Authorization
+// (si la petición ya trae uno explícito, se respeta).
+apiClient.interceptors.request.use(
+  async (config) => {
+    if (!config.headers.Authorization) {
+      const idToken = await obtenerIdToken();
+      if (idToken) {
+        config.headers.Authorization = `Bearer ${idToken}`;
+      }
     }
     return config;
   },

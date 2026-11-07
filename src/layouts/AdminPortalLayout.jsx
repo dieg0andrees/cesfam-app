@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   CalendarCheck,
   ChevronLeft,
   ClipboardList,
   Clock,
+  LogOut,
   DoorOpen,
   FlaskConical,
   GraduationCap,
@@ -18,15 +19,8 @@ import {
   X,
 } from 'lucide-react';
 import ToastProvider from '../components/admin/ToastProvider';
+import { useAuth } from '../context/AuthContext';
 import '../styles/admin.css';
-
-// Usuario de demostración: no hay autenticación en esta etapa (datos ficticios).
-const ADMIN_DEMO = {
-  nombre: 'Admin Demo',
-  rol: 'Administrador',
-  iniciales: 'AD',
-  cesfam: 'CESFAM de Prueba',
-};
 
 // Debe coincidir con el breakpoint de src/styles/admin.css.
 const MEDIA_MOVIL = '(max-width: 992px)';
@@ -87,7 +81,16 @@ function RelojInstitucional() {
  * Diseño basado en src/mockups-portafolio/AdminLayout.jsx.
  */
 export default function AdminPortalLayout() {
+  const navigate = useNavigate();
+  const { user, logout } = useAuth();
   const [colapsado, setColapsado] = useState(false);
+
+  const cerrarSesion = () => {
+    if (window.confirm('¿Desea cerrar la sesión de administración?')) {
+      logout();
+      navigate('/login', { replace: true });
+    }
+  };
   const [menuMovilAbierto, setMenuMovilAbierto] = useState(false);
 
   const cerrarMenuMovil = () => setMenuMovilAbierto(false);
@@ -195,21 +198,24 @@ export default function AdminPortalLayout() {
                   <span className="admin-header-title">Portal de Administración</span>
                   <span className="admin-pill">SECUNDARIO</span>
                 </div>
-                <span className="admin-header-subtitle">{ADMIN_DEMO.cesfam}</span>
+                <span className="admin-header-subtitle">{user?.cesfam_nombre}</span>
               </div>
             </div>
 
             <div className="header-user-info">
               <div className="user-badge" style={{ backgroundColor: '#f1f5f9', borderColor: '#cbd5e1' }}>
                 <div className="user-avatar" style={{ backgroundColor: '#0f172a' }}>
-                  {ADMIN_DEMO.iniciales}
+                  {user?.avatar}
                 </div>
                 <span className="user-name" style={{ color: '#0f172a' }}>
-                  {ADMIN_DEMO.nombre} / {ADMIN_DEMO.rol}
+                  {user?.nombre} / {user?.rolNombre}
                 </span>
               </div>
               <RelojInstitucional />
-              {/* TODO(auth): botón "Cerrar sesión" cuando exista autenticación. */}
+              <button type="button" onClick={cerrarSesion} className="btn-logout" title="Cerrar sesión de administración">
+                <LogOut size={16} strokeWidth={2.5} />
+                <span>Cerrar Sesión</span>
+              </button>
             </div>
           </header>
 

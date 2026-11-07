@@ -20,6 +20,7 @@ from routers import profesionales
 from routers import catalogos
 from routers import recetas
 from routers import auth
+from routers import admin
 
 # ── Importación de modelos (necesario para que Base.metadata los registre) ────
 # Orden: catálogos → entidades base → transaccionales → usuario
@@ -79,6 +80,7 @@ app.include_router(profesionales.router)
 app.include_router(catalogos.router)
 app.include_router(recetas.router)
 app.include_router(auth.router)
+app.include_router(admin.router)
 
 
 # ── Healthcheck ───────────────────────────────────────────────────────────────

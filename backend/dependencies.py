@@ -9,7 +9,7 @@ Un token válido de Cognito NO basta: el email debe existir y estar activo en BD
 Dependencias públicas:
   - get_current_user            → 401 si no hay sesión válida.
   - require_roles([...])        → 403 si el rol del usuario no está permitido.
-  - ROLES_CLINICOS / ROLES_PERSONAL → listas de roles estándar del CESFAM.
+  - ROLES_CLINICOS / ROLES_PERSONAL / ROLES_ADMIN → listas de roles estándar del CESFAM.
 """
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
@@ -78,11 +78,13 @@ def get_current_user(
 # ─── RBAC: fábrica de dependencias por rol ─────────────────────────────────────
 
 # Nombres de rol tal como existen en la tabla rol_usuario.
-ROL_SECRETARIA = "Secretaria"
-ROL_MATRONA    = "Matrona"
+ROL_SECRETARIA    = "Secretaria"
+ROL_MATRONA       = "Matrona"
+ROL_ADMINISTRADOR = "Administrador"
 
 ROLES_CLINICOS = [ROL_MATRONA]                   # Fichas clínicas, diagnósticos, recetas
 ROLES_PERSONAL = [ROL_SECRETARIA, ROL_MATRONA]   # Búsqueda de pacientes, agenda, catálogos
+ROLES_ADMIN    = [ROL_ADMINISTRADOR]             # Portal de administración y mantenedores
 
 
 class require_roles:  # noqa: N801 — se usa como función: Depends(require_roles([...]))

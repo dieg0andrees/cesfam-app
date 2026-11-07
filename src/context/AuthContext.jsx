@@ -5,6 +5,7 @@ import {
   CognitoUser,
 } from 'amazon-cognito-identity-js';
 import userPool from '../config/cognito';
+import { apiClient } from '../api/axiosConfig';
 import { CLINICAL_ROLES, ADMINISTRATIVE_ROLES } from './authConstants';
 
 export { ROLES, CLINICAL_ROLES, ADMINISTRATIVE_ROLES, MOCK_USERS } from './authConstants';
@@ -12,54 +13,91 @@ export { ROLES, CLINICAL_ROLES, ADMINISTRATIVE_ROLES, MOCK_USERS } from './authC
 /**
  * ═════════════════════════════════════════════════════════════════════════════
  * CONTEXTO DE AUTENTICACIÓN Y CONTROL DE ACCESO BASADO EN ROLES (RBAC)
- * Integrado oficialmente con AWS Cognito User Pools (JWT & Claims)
+ * Identidad: AWS Cognito (login, contraseña, ID Token JWT).
+ * Rol:       base de datos del CESFAM, consultada en GET /api/v1/me.
+ *            Es la misma fuente que usa el backend (require_roles), así el
+ *            frontend y la API nunca discrepan. Los grupos de Cognito no se usan.
  * ═════════════════════════════════════════════════════════════════════════════
  */
 
 export const AuthContext = createContext(null);
 
+const MENSAJE_CUENTA_NO_HABILITADA =
+  'Su cuenta no está habilitada en el sistema del CESFAM. Contacte al administrador.';
+const MENSAJE_SIN_SERVIDOR =
+  'No fue posible verificar sus permisos con el servidor. Intente nuevamente en unos minutos.';
+
 /**
- * Mapea los grupos de Cognito extraídos del JWT claim 'cognito:groups'
- * a los roles internos del sistema CESFAM:
- * - Grupo 'Matrona' -> rol: 'matrona'
- * - Grupo 'Secretaria' -> rol: 'secretaria'
+ * Traduce el nombre del rol de la BD (rol_usuario.nombre) a la clave interna
+ * que usan las rutas protegidas: 'Matrona' -> 'matrona', 'Administrador' -> 'admin'.
  */
-export function mapCognitoGroupsToRole(groups = []) {
-  if (!groups || !Array.isArray(groups) || groups.length === 0) {
-    return 'invitado';
-  }
+export function mapRolBackend(nombreRol = '') {
+  const clave = String(nombreRol)
+    .normalize('NFD')
+    .replace(/\p{Diacritic}/gu, '')
+    .trim()
+    .toLowerCase();
+  if (clave === 'administrador') return 'admin';
+  return clave || 'invitado';
+}
 
-  const hasGroup = (target) =>
-    groups.some((g) => String(g).trim().toLowerCase() === target.toLowerCase());
+const calcularIniciales = (nombre) =>
+  nombre
+    .split(' ')
+    .filter(Boolean)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase() || 'US';
 
-  // Mapeo oficial solicitado
-  if (hasGroup('Matrona') || hasGroup('Matronas')) {
-    return 'matrona';
+/**
+ * Consulta la cuenta local (rol, activo, ficha vinculada) del usuario autenticado.
+ * 401 = el email no existe o está inactivo en usuario_sistema.
+ */
+async function obtenerPerfilAutorizado(idToken) {
+  try {
+    const { data } = await apiClient.get('/api/v1/me', {
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    return data;
+  } catch (error) {
+    const status = error?.response?.status;
+    throw new Error(status === 401 || status === 403 ? MENSAJE_CUENTA_NO_HABILITADA : MENSAJE_SIN_SERVIDOR, {
+      cause: error,
+    });
   }
-  if (hasGroup('Secretaria') || hasGroup('SOME') || hasGroup('Administrativo')) {
-    return 'secretaria';
-  }
-  if (hasGroup('Medico') || hasGroup('Doctor') || hasGroup('Medicos')) {
-    return 'medico';
-  }
-  if (hasGroup('Admin') || hasGroup('Administrador')) {
-    return 'admin';
-  }
+}
 
-  return groups[0].toLowerCase();
+/** Sesión de Cognito + perfil autorizado del backend → usuario del contexto. */
+async function construirUsuario(cognitoUser, session) {
+  const base = extractUserFromSession(cognitoUser, session);
+  const perfil = await obtenerPerfilAutorizado(base.idToken);
+  const rol = mapRolBackend(perfil.rol?.nombre);
+  const nombre = perfil.profesional
+    ? `${perfil.profesional.nombres} ${perfil.profesional.apellidos}`
+    : base.name;
+
+  return {
+    ...base,
+    name: nombre,
+    nombre,
+    avatar: calcularIniciales(nombre),
+    role: rol,
+    rol,
+    rolNombre: perfil.rol?.nombre,
+    id_usuario: perfil.id_usuario,
+    tipo_usuario: perfil.tipo_usuario,
+  };
 }
 
 /**
- * Extrae y formatea el perfil del usuario a partir de la sesión activa de Cognito
+ * Extrae los datos de identidad desde la sesión activa de Cognito (sin rol:
+ * el rol lo entrega el backend en construirUsuario).
  */
 export function extractUserFromSession(cognitoUser, session) {
   const idToken = session.getIdToken();
   const payload = idToken.payload || idToken.decodePayload?.() || {};
   const accessToken = session.getAccessToken();
-
-  // Extracción RBAC desde el JWT (session.getIdToken().payload['cognito:groups'])
-  const groups = payload['cognito:groups'] || [];
-  const mappedRole = mapCognitoGroupsToRole(groups);
 
   const username = cognitoUser?.getUsername?.() || payload['cognito:username'] || payload.email || '';
   const email = payload.email || username;
@@ -69,25 +107,13 @@ export function extractUserFromSession(cognitoUser, session) {
     payload.given_name ||
     username.split('@')[0];
 
-  // Iniciales institucionales para el avatar
-  const initials =
-    fullName
-      .split(' ')
-      .filter(Boolean)
-      .map((w) => w[0])
-      .slice(0, 2)
-      .join('')
-      .toUpperCase() || 'US';
-
   return {
     username,
     email,
     name: fullName,
     nombre: fullName,
-    role: mappedRole,
-    rol: mappedRole,
-    groups,
-    avatar: initials,
+    groups: payload['cognito:groups'] || [],
+    avatar: calcularIniciales(fullName),
     sub: payload.sub,
     idToken: idToken.getJwtToken(),
     accessToken: accessToken.getJwtToken(),
@@ -99,6 +125,8 @@ export function extractUserFromSession(cognitoUser, session) {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Motivo por el que se cerró una sesión al validarla (ej. cuenta no habilitada), para mostrarlo en /login.
+  const [sessionError, setSessionError] = useState('');
 
   // Inicialización y verificación de sesión persistente en AWS Cognito
   useEffect(() => {
@@ -124,15 +152,21 @@ export function AuthProvider({ children }) {
           return;
         }
 
-        try {
-          const userData = extractUserFromSession(cognitoUser, session);
-          setUser(userData);
-        } catch (parseError) {
-          console.error('[AuthContext] Error decodificando sesión Cognito:', parseError);
-          setUser(null);
-        } finally {
-          setIsLoading(false);
-        }
+        construirUsuario(cognitoUser, session)
+          .then((userData) => {
+            if (isMounted) setUser(userData);
+          })
+          .catch((error) => {
+            console.warn('[AuthContext] Sesión rechazada por el backend:', error.message);
+            cognitoUser.signOut();
+            if (isMounted) {
+              setUser(null);
+              setSessionError(error.message);
+            }
+          })
+          .finally(() => {
+            if (isMounted) setIsLoading(false);
+          });
       });
     };
 
@@ -150,6 +184,7 @@ export function AuthProvider({ children }) {
    */
   const login = useCallback((username, password) => {
     setIsLoading(true);
+    setSessionError('');
 
     return new Promise((resolve, reject) => {
       const authenticationDetails = new AuthenticationDetails({
@@ -164,19 +199,21 @@ export function AuthProvider({ children }) {
 
       cognitoUser.authenticateUser(authenticationDetails, {
         onSuccess: (session) => {
-          try {
-            const userData = extractUserFromSession(cognitoUser, session);
-            setUser(userData);
-            setIsLoading(false);
-            resolve({
-              challengeName: null,
-              user: userData,
-              session,
-            });
-          } catch (e) {
-            setIsLoading(false);
-            reject(e);
-          }
+          // Cognito validó la contraseña; ahora el backend confirma que la cuenta está habilitada y su rol.
+          construirUsuario(cognitoUser, session)
+            .then((userData) => {
+              setUser(userData);
+              resolve({
+                challengeName: null,
+                user: userData,
+                session,
+              });
+            })
+            .catch((error) => {
+              cognitoUser.signOut();
+              reject(error);
+            })
+            .finally(() => setIsLoading(false));
         },
         onFailure: (err) => {
           setIsLoading(false);
@@ -224,18 +261,19 @@ export function AuthProvider({ children }) {
 
         cognitoUser.completeNewPasswordChallenge(newPassword, sanitizedAttributes, {
           onSuccess: (session) => {
-            try {
-              const userData = extractUserFromSession(cognitoUser, session);
-              setUser(userData);
-              setIsLoading(false);
-              resolve({
-                user: userData,
-                session,
-              });
-            } catch (e) {
-              setIsLoading(false);
-              reject(e);
-            }
+            construirUsuario(cognitoUser, session)
+              .then((userData) => {
+                setUser(userData);
+                resolve({
+                  user: userData,
+                  session,
+                });
+              })
+              .catch((error) => {
+                cognitoUser.signOut();
+                reject(error);
+              })
+              .finally(() => setIsLoading(false));
           },
           onFailure: (err) => {
             setIsLoading(false);
@@ -261,9 +299,16 @@ export function AuthProvider({ children }) {
   }, []);
 
   /**
-   * Alternar rol en tiempo de ejecución (útil para auditoría y pruebas de interfaz)
+   * Alternar rol en tiempo de ejecución (útil para auditoría y pruebas de interfaz).
+   * Solo funciona en desarrollo (npm run dev): en el build de producción el rol
+   * siempre es el que entrega el backend. Aun en desarrollo, solo cambia lo que
+   * muestra la interfaz; la API sigue validando el rol real de la base de datos.
    */
   const switchRole = useCallback((newRoleKey) => {
+    if (!import.meta.env.DEV) {
+      console.warn('[AuthContext] switchRole está deshabilitado fuera del modo desarrollo.');
+      return;
+    }
     const targetKey = String(newRoleKey).toLowerCase();
     setUser((prevUser) => {
       if (!prevUser) return null;
@@ -297,6 +342,7 @@ export function AuthProvider({ children }) {
     login,
     completeNewPasswordChallenge,
     logout,
+    sessionError,
     switchRole,
     hasRole,
     isClinico,

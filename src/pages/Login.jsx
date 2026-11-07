@@ -67,7 +67,7 @@ const PRIMARY_BUTTON =
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, completeNewPasswordChallenge, user, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { login, completeNewPasswordChallenge, user, isAuthenticated, isLoading: authLoading, sessionError } = useAuth();
 
   // Estados del formulario regular de autenticación
   const [username, setUsername] = useState('');
@@ -84,7 +84,8 @@ export default function Login() {
 
   // Estados de interfaz y feedback
   const [submitting, setSubmitting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState('');
+  // Si una sesión guardada fue rechazada por el backend (ej. cuenta no habilitada), se informa el motivo.
+  const [errorMessage, setErrorMessage] = useState(sessionError || '');
   const [successMessage, setSuccessMessage] = useState('');
 
   /**

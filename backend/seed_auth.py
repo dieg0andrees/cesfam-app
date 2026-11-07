@@ -2,8 +2,10 @@
 seed_auth.py — Datos iniciales de autenticación y RBAC.
 
 Inserta:
-  - rol_usuario:     Secretaria (id=1), Matrona (id=2)
-  - usuario_sistema: secretaria@cesfam.cl (rol Secretaria), matrona@cesfam.cl (rol Matrona)
+  - rol_usuario:     Secretaria (id=1), Matrona (id=2), Administrador (id=3)
+  - usuario_sistema: secretaria@cesfam.cl (rol Secretaria), matrona@cesfam.cl (rol Matrona),
+                     admin@cesfam.cl (rol Administrador; el email se puede cambiar con la
+                     variable SEED_ADMIN_EMAIL en el .env)
   - profesional:     profesional de prueba vinculado a la cuenta de la Matrona
                      mediante profesional.id_usuario (inversión de FK)
 
@@ -16,11 +18,12 @@ Uso (desde la carpeta backend/, con el venv activo):
 Importante: los emails deben existir también en el User Pool de Cognito para
 poder iniciar sesión; esta tabla sólo define la autorización (rol) local.
 """
+import os
 import sys
 
 import models  # noqa: F401 — registra todos los modelos y sus relaciones
-from database import Base, SessionLocal, engine
-from dependencies import ROL_MATRONA, ROL_SECRETARIA
+from database import Base, SessionLocal, engine  # database carga el .env
+from dependencies import ROL_ADMINISTRADOR, ROL_MATRONA, ROL_SECRETARIA
 from models.catalogos import RolUsuario
 from models.especialidad import Especialidad
 from models.profesional import Profesional
@@ -29,11 +32,16 @@ from models.usuario import UsuarioSistema
 ROLES = [
     (1, ROL_SECRETARIA),
     (2, ROL_MATRONA),
+    (3, ROL_ADMINISTRADOR),
 ]
+
+# Cuenta de administración (sin ficha clínica). Debe existir el mismo email en Cognito.
+EMAIL_ADMIN = os.getenv("SEED_ADMIN_EMAIL", "admin@cesfam.cl").strip().lower()
 
 USUARIOS = [
     ("secretaria@cesfam.cl", 1),
     ("matrona@cesfam.cl",    2),
+    (EMAIL_ADMIN,            3),
 ]
 
 PROFESIONAL_PRUEBA = {
@@ -61,7 +69,7 @@ def seed_roles(db) -> None:
             _log(f"Rol '{nombre}' (id={id_rol}) creado")
         else:
             raise RuntimeError(
-                f"Conflicto en rol_usuario: se esperaba id={id_rol} → '{nombre}', pero "
+                f"Conflicto en rol_usuario: se esperaba id={id_rol} -> '{nombre}', pero "
                 f"id={id_rol} es '{por_id.nombre if por_id else None}' y "
                 f"'{nombre}' tiene id={por_nombre.id_rol if por_nombre else None}. "
                 "Resuélvelo manualmente antes de re-ejecutar."
@@ -149,7 +157,7 @@ def main() -> int:
                 if u.profesional else
                 f"paciente id={u.paciente.id_paciente}" if u.paciente else "sin ficha clínica"
             )
-            _log(f"  id_usuario={u.id_usuario}  {u.email:<24} rol={u.rol.nombre:<11} activo={u.activo}  → {ficha}")
+            _log(f"  id_usuario={u.id_usuario}  {u.email:<24} rol={u.rol.nombre:<13} activo={u.activo}  -> {ficha}")
     finally:
         db.close()
     return 0

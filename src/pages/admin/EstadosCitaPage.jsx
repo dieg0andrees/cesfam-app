@@ -37,6 +37,9 @@ const COLORES = [
 
 const VALORES_NUEVO = { nombre: '', descripcion: '', color: COLORES[0].valor, activo: true };
 
+// Para estados sin color guardado (ej. creados antes de la migración 002).
+const COLOR_POR_DEFECTO = '#64748b';
+
 const aplicarFiltros = (item, filtros) => coincideSituacion(item, filtros.situacion);
 
 const validar = (v) => ({
@@ -68,7 +71,7 @@ export default function EstadosCitaPage() {
       clave: 'nombre',
       encabezado: 'Estado de cita',
       ancho: '220px',
-      render: (fila) => <StatusBadge etiqueta={fila.nombre} color={fila.color} />,
+      render: (fila) => <StatusBadge etiqueta={fila.nombre} color={fila.color || COLOR_POR_DEFECTO} />,
     },
     {
       clave: 'descripcion',
@@ -159,7 +162,7 @@ export default function EstadosCitaPage() {
               : {
                   nombre: formulario.registro.nombre,
                   descripcion: formulario.registro.descripcion ?? '',
-                  color: formulario.registro.color,
+                  color: formulario.registro.color || COLOR_POR_DEFECTO,
                   activo: formulario.registro.activo,
                 }
           }
