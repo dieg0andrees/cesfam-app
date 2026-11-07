@@ -16,6 +16,9 @@ import TiposExamenPage from './pages/admin/TiposExamenPage';
 import BoxPage from './pages/admin/BoxPage';
 import FarmacosPage from './pages/admin/FarmacosPage';
 import PlantillasAnamnesisPage from './pages/admin/PlantillasAnamnesisPage';
+import ProfesionalesPage from './pages/admin/ProfesionalesPage';
+import EspecialidadesPage from './pages/admin/EspecialidadesPage';
+import ParametrosCesfamPage from './pages/admin/ParametrosCesfamPage';
 import MantenedorPendiente from './pages/admin/MantenedorPendiente';
 import { AuthProvider, CLINICAL_ROLES, ADMINISTRATIVE_ROLES } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -171,7 +174,9 @@ function App() {
             <Route path="tipos-examen" element={<TiposExamenPage />} />
             <Route path="box" element={<BoxPage />} />
             <Route path="plantillas-anamnesis" element={<PlantillasAnamnesisPage />} />
-            <Route path="parametros" element={<MantenedorPendiente titulo="Parámetros del CESFAM" />} />
+            <Route path="profesionales" element={<ProfesionalesPage />} />
+            <Route path="especialidades" element={<EspecialidadesPage />} />
+            <Route path="parametros" element={<ParametrosCesfamPage />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
           </Route>
 

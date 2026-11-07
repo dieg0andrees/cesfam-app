@@ -337,6 +337,25 @@
   grid-column: 1 / -1;
 }
 
+.admin-form-grid-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.admin-section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-main);
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.admin-section-title svg {
+  color: var(--primary);
+}
+
 .admin-modal .modal-body {
   max-height: min(65vh, 560px);
 }

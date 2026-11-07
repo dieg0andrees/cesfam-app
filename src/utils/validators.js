@@ -14,6 +14,9 @@ export const LARGO_MAXIMO = {
   ubicacion: 100,
   presentacion: 100,
   contenidoPlantilla: 5000,
+  nombrePersona: 100,
+  nombreCesfam: 100,
+  direccion: 255,
 };
 
 export function validarRequerido(valor) {
@@ -79,6 +82,26 @@ export function validarEmail(email) {
   if (!email) return null;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(email).trim())) {
     return 'Ingrese un correo electrónico válido.';
+  }
+  return null;
+}
+
+/** Teléfono chileno de 9 dígitos, con o sin +56. Acepta espacios, guiones y paréntesis. */
+export function validarTelefono(telefono) {
+  if (!telefono) return null;
+  const digitos = String(telefono).replace(/[\s\-()]/g, '');
+  if (!/^(\+?56)?\d{9}$/.test(digitos)) {
+    return 'Ingrese un teléfono válido de 9 dígitos. Ej: +56 2 2345 6789';
+  }
+  return null;
+}
+
+/** Número entero entre `minimo` y `maximo` (ambos incluidos). */
+export function validarEnteroEnRango(valor, minimo, maximo) {
+  if (valor === '' || valor === null || valor === undefined) return null;
+  const numero = Number(valor);
+  if (!Number.isInteger(numero) || numero < minimo || numero > maximo) {
+    return `Ingrese un número entero entre ${minimo} y ${maximo}.`;
   }
   return null;
 }

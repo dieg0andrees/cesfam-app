@@ -7,11 +7,13 @@ import {
   Clock,
   DoorOpen,
   FlaskConical,
+  GraduationCap,
   Menu,
   Pill,
   Settings,
   Shield,
   ShieldCheck,
+  Stethoscope,
   Users,
   X,
 } from 'lucide-react';
@@ -35,11 +37,13 @@ const SECCIONES_MENU = [
     items: [
       { ruta: 'usuarios', etiqueta: 'Usuarios', Icono: Users },
       { ruta: 'roles', etiqueta: 'Roles', Icono: ShieldCheck },
+      { ruta: 'profesionales', etiqueta: 'Profesionales', Icono: Stethoscope },
     ],
   },
   {
     titulo: 'Mantenedores clínicos',
     items: [
+      { ruta: 'especialidades', etiqueta: 'Especialidades médicas', Icono: GraduationCap },
       { ruta: 'estados-cita', etiqueta: 'Estados de cita', Icono: CalendarCheck },
       { ruta: 'farmacos', etiqueta: 'Fármacos', Icono: Pill },
       { ruta: 'tipos-examen', etiqueta: 'Tipos de examen', Icono: FlaskConical },
