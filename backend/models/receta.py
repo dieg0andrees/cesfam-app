@@ -26,6 +26,14 @@ class Farmaco(Base):
     forma_farmaceutica = Column(String(100), nullable=True) # Ej: Comprimido, Jarabe, Ampolla
     activo       = Column(Boolean, default=True, nullable=False)
 
+    # ── Mantenedor de administración (migración 002) ──────────────────────────
+    # Nullable en la BD por los registros previos; el portal de administración los exige.
+    codigo_interno = Column(String(15), nullable=True, index=True)   # Ej: MED-001
+    codigo_minsal  = Column(String(15), nullable=True, index=True)   # Ej: MIN-77012
+    categoria      = Column(String(50), nullable=True)               # Clave de categoría clínica
+    via            = Column(String(30), nullable=True)               # Vía de administración
+    presentacion   = Column(String(100), nullable=True)              # Ej: Comprimidos recubiertos
+
     # Relaciones
     detalles_receta = relationship("RecetaDetalle", back_populates="farmaco")
 

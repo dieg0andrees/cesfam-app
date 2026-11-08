@@ -21,6 +21,9 @@ const VALORES_NUEVO = { nombre: '', descripcion: '', activo: true };
 
 const aplicarFiltros = (item, filtros) => coincideSituacion(item, filtros.situacion);
 
+const AYUDA_ROL_SISTEMA =
+  'Rol del sistema: lo usan los permisos del backend, por eso no se puede renombrar ni deshabilitar.';
+
 const validar = (v) => ({
   nombre: validarRequerido(v.nombre) || validarLargoMaximo(v.nombre, LARGO_MAXIMO.nombre),
   descripcion: validarLargoMaximo(v.descripcion, LARGO_MAXIMO.descripcion),
@@ -47,8 +50,17 @@ export default function RolesPage() {
     {
       clave: 'nombre',
       encabezado: 'Rol',
-      ancho: '200px',
-      render: (fila) => <strong style={{ color: 'var(--text-main)', fontSize: '0.95rem' }}>{fila.nombre}</strong>,
+      ancho: '220px',
+      render: (fila) => (
+        <strong style={{ color: 'var(--text-main)', fontSize: '0.95rem', whiteSpace: 'nowrap' }}>
+          {fila.nombre}
+          {fila.es_sistema && (
+            <span className="admin-pill" style={{ marginLeft: '0.5rem' }} title={AYUDA_ROL_SISTEMA}>
+              SISTEMA
+            </span>
+          )}
+        </strong>
+      ),
     },
     {
       clave: 'descripcion',
@@ -80,6 +92,7 @@ export default function RolesPage() {
           onEditar={() => m.abrirEditar(fila)}
           onDeshabilitar={() => m.pedirDeshabilitar(fila)}
           onHabilitar={() => m.cambiarEstado(fila, true)}
+          bloqueoDeshabilitar={fila.es_sistema ? 'Los roles del sistema no se pueden deshabilitar' : undefined}
         />
       ),
     },
@@ -145,14 +158,32 @@ export default function RolesPage() {
           validar={validar}
           onGuardar={(valores) => m.guardar(prepararDatos(valores, formulario.modo))}
           onCerrar={m.cerrarFormulario}
-          renderCampos={({ valores, errores, setValor }) => (
+          renderCampos={({ valores, errores, setValor }) => {
+            const esSistema = formulario.modo === 'editar' && formulario.registro.es_sistema;
+            return (
             <div className="admin-form-grid">
+              {formulario.modo === 'crear' && (
+                <div
+                  className="admin-span-2"
+                  style={{
+                    padding: '0.75rem 1rem',
+                    borderRadius: 'var(--radius-sm)',
+                    backgroundColor: 'var(--warning-light)',
+                    color: '#92400e',
+                    fontSize: '0.85rem',
+                  }}
+                >
+                  Un rol nuevo <strong>no tiene permisos</strong> en el sistema hasta que un desarrollador los habilite en
+                  el backend. Los usuarios con este rol no podrán acceder a ninguna función mientras tanto.
+                </div>
+              )}
+
               <FormField
                 etiqueta="Nombre"
                 htmlFor="rol-nombre"
                 requerido
                 error={errores.nombre}
-                ayuda={`Máximo ${LARGO_MAXIMO.nombre} caracteres.`}
+                ayuda={esSistema ? AYUDA_ROL_SISTEMA : `Máximo ${LARGO_MAXIMO.nombre} caracteres.`}
                 className="admin-span-2"
               >
                 <input
@@ -161,8 +192,10 @@ export default function RolesPage() {
                   value={valores.nombre}
                   onChange={(e) => setValor('nombre', e.target.value)}
                   maxLength={LARGO_MAXIMO.nombre}
-                  placeholder="Ej: Matrona"
-                  autoFocus
+                  placeholder="Ej: Kinesiólogo"
+                  disabled={esSistema}
+                  style={esSistema ? { backgroundColor: '#f1f5f9', cursor: 'not-allowed' } : undefined}
+                  autoFocus={!esSistema}
                 />
               </FormField>
 
@@ -191,7 +224,8 @@ export default function RolesPage() {
                 etiqueta="Habilitado para asignarse a usuarios"
               />
             </div>
-          )}
+            );
+          }}
         />
       )}
 

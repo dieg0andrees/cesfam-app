@@ -38,6 +38,9 @@ from models.receta import Farmaco, Receta, RecetaDetalle
 # ── 5. Usuario del sistema ────────────────────────────────────────────────────
 from models.usuario import UsuarioSistema
 
+# ── 6. Mantenedores del portal de administración ──────────────────────────────
+from models.admin_catalogos import TipoExamen, BoxAtencion, PlantillaAnamnesis, ParametrosCesfam
+
 
 __all__ = [
     "Base",
@@ -52,4 +55,6 @@ __all__ = [
     "Farmaco", "Receta", "RecetaDetalle",
     # Usuario
     "UsuarioSistema",
+    # Mantenedores de administración
+    "TipoExamen", "BoxAtencion", "PlantillaAnamnesis", "ParametrosCesfam",
 ]

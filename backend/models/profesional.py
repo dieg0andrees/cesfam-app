@@ -5,7 +5,7 @@ Cambios respecto a la versión anterior:
   - Agrega relación inversa con UsuarioSistema (1:1)
   - Mantiene todas las relaciones y campos originales
 """
-from sqlalchemy import Column, Integer, String, ForeignKey
+from sqlalchemy import Boolean, Column, Integer, String, ForeignKey, true
 from sqlalchemy.orm import relationship
 from database import Base
 
@@ -18,6 +18,9 @@ class Profesional(Base):
     nombres        = Column(String(100), nullable=False)
     apellidos      = Column(String(100), nullable=False)
     especialidad_id = Column(Integer, ForeignKey("especialidad.id_especialidad"), nullable=True)
+
+    # Baja lógica (migración 002): un profesional inactivo no aparece para agendar citas.
+    activo = Column(Boolean, nullable=False, default=True, server_default=true())
 
     # FK → UsuarioSistema (inversión de FK: el dominio clínico apunta a la identidad).
     # Nullable: un profesional puede existir sin cuenta de acceso.

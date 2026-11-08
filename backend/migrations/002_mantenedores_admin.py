@@ -10,6 +10,14 @@ Cambios:
      Backfill de descripción y color para los 6 estados oficiales (IDs 1-6).
   2. usuario_sistema: nombres, apellidos (mantenedor de Usuarios).
      Backfill desde el profesional vinculado, si la cuenta tiene uno.
+  3. especialidad: descripcion, activo.
+  4. profesional: activo. Los RUT se normalizan al formato "12.345.678-5"
+     (sólo el formato; no se corrigen dígitos verificadores).
+  5. rol_usuario: descripcion, activo.
+  6. farmaco: codigo_interno, codigo_minsal, categoria, via, presentacion
+     (las columnas anteriores se conservan, para no afectar las recetas).
+  7. Tablas nuevas (create_all): tipo_examen, box_atencion,
+     plantilla_anamnesis, parametros_cesfam.
 
 Características:
   - Idempotente: sólo agrega las columnas que faltan y sólo completa valores NULL.
@@ -28,7 +36,9 @@ BACKEND_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BACKEND_DIR)
 
 from sqlalchemy import inspect, text  # noqa: E402
-from database import engine  # noqa: E402
+import models  # noqa: E402,F401 — registra todos los modelos (incluidas las tablas nuevas)
+from database import Base, engine  # noqa: E402
+from rut import es_rut_valido, formatear_rut, limpiar_rut  # noqa: E402
 
 # (tabla, columna, definición SQL válida en SQLite y PostgreSQL)
 COLUMNAS_NUEVAS = [
@@ -37,6 +47,16 @@ COLUMNAS_NUEVAS = [
     ("estado_cita", "activo",      "BOOLEAN NOT NULL DEFAULT TRUE"),
     ("usuario_sistema", "nombres",   "VARCHAR(100)"),
     ("usuario_sistema", "apellidos", "VARCHAR(100)"),
+    ("especialidad", "descripcion", "VARCHAR(255)"),
+    ("especialidad", "activo",      "BOOLEAN NOT NULL DEFAULT TRUE"),
+    ("profesional",  "activo",      "BOOLEAN NOT NULL DEFAULT TRUE"),
+    ("rol_usuario",  "descripcion", "VARCHAR(255)"),
+    ("rol_usuario",  "activo",      "BOOLEAN NOT NULL DEFAULT TRUE"),
+    ("farmaco", "codigo_interno", "VARCHAR(15)"),
+    ("farmaco", "codigo_minsal",  "VARCHAR(15)"),
+    ("farmaco", "categoria",      "VARCHAR(50)"),
+    ("farmaco", "via",            "VARCHAR(30)"),
+    ("farmaco", "presentacion",   "VARCHAR(100)"),
 ]
 
 # Valores iniciales de los estados oficiales del flujo de atención (routers/citas.py).
@@ -102,6 +122,33 @@ def _backfill_usuario_sistema(conn) -> None:
         _log(f"usuario_sistema: nombre completado desde el profesional en {resultado.rowcount} cuenta(s)")
 
 
+def _normalizar_rut_profesional(conn) -> None:
+    """Deja los RUT como '12.345.678-5'. No toca filas que quedarían duplicadas."""
+    filas = conn.execute(text("SELECT id_profesional, rut FROM profesional")).fetchall()
+
+    por_rut_limpio: dict[str, list[int]] = {}
+    for id_prof, rut_actual in filas:
+        por_rut_limpio.setdefault(limpiar_rut(rut_actual), []).append(id_prof)
+
+    cambiados = 0
+    for id_prof, rut_actual in filas:
+        limpio = limpiar_rut(rut_actual)
+        if len(por_rut_limpio[limpio]) > 1:
+            _log(f"profesional id={id_prof}: RUT {rut_actual} está repetido con otro formato; revisar a mano")
+            continue
+        nuevo = formatear_rut(rut_actual)
+        if nuevo != rut_actual:
+            conn.execute(
+                text("UPDATE profesional SET rut = :rut WHERE id_profesional = :id"),
+                {"rut": nuevo, "id": id_prof},
+            )
+            cambiados += 1
+        if not es_rut_valido(nuevo):
+            _log(f"profesional id={id_prof}: el RUT {nuevo} tiene dígito verificador inválido (dato de prueba?)")
+    if cambiados:
+        _log(f"profesional: formato de RUT normalizado en {cambiados} registro(s)")
+
+
 def main() -> None:
     with engine.connect() as conn:
         faltantes = _columnas_faltantes(conn)
@@ -127,6 +174,14 @@ def main() -> None:
             _backfill_estado_cita(conn)
         if {"usuario_sistema", "profesional"} <= tablas:
             _backfill_usuario_sistema(conn)
+        if "profesional" in tablas:
+            _normalizar_rut_profesional(conn)
+
+    # Tablas nuevas de los mantenedores (no modifica las existentes).
+    antes = set(inspect(engine).get_table_names())
+    Base.metadata.create_all(bind=engine)
+    for tabla in sorted(set(inspect(engine).get_table_names()) - antes):
+        _log(f"Tabla {tabla} creada")
 
     _log("Completada correctamente.")
 

@@ -6,6 +6,7 @@
  * La contraseña nunca pasa por el portal: Cognito la genera y la envía por correo.
  */
 import { apiClient } from '../../api/axiosConfig';
+import { crearServicioApi } from './apiCrudService';
 
 const BASE = '/api/v1/admin/usuarios';
 
@@ -17,27 +18,9 @@ const aFila = (usuario) => ({
 });
 
 export const usuariosService = {
-  async listar() {
-    const { data } = await apiClient.get(BASE);
-    return data.map(aFila);
-  },
+  ...crearServicioApi(BASE, aFila),
 
-  async crear(datos) {
-    const { data } = await apiClient.post(BASE, datos);
-    return aFila(data);
-  },
-
-  async actualizar(id, datos) {
-    const { data } = await apiClient.put(`${BASE}/${id}`, datos);
-    return aFila(data);
-  },
-
-  async cambiarEstado(id, activo) {
-    const { data } = await apiClient.patch(`${BASE}/${id}/estado`, { activo });
-    return aFila(data);
-  },
-
-  /** Roles y profesionales sin cuenta, para los selects del formulario. */
+  /** Roles activos y profesionales sin cuenta, para los selects del formulario. */
   async obtenerOpciones() {
     const { data } = await apiClient.get(`${BASE}/opciones`);
     return data;

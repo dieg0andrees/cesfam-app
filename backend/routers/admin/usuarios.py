@@ -52,10 +52,13 @@ def _usuario_o_404(db: Session, id_usuario: int) -> UsuarioSistema:
     return usuario
 
 
-def _rol_o_422(db: Session, id_rol: int) -> RolUsuario:
+def _rol_o_422(db: Session, id_rol: int, id_rol_actual: int | None = None) -> RolUsuario:
+    """El rol debe existir y estar activo (salvo que sea el que la cuenta ya tiene)."""
     rol = db.get(RolUsuario, id_rol)
     if rol is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "El rol seleccionado no existe.")
+    if not rol.activo and id_rol != id_rol_actual:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f'El rol "{rol.nombre}" está deshabilitado.')
     return rol
 
 
@@ -83,10 +86,10 @@ def listar_usuarios(db: Session = Depends(get_db)):
 @router.get("/opciones", response_model=OpcionesUsuarioResponse, summary="Roles y profesionales sin cuenta (formulario)")
 def opciones_usuario(db: Session = Depends(get_db)):
     return {
-        "roles": db.query(RolUsuario).order_by(RolUsuario.nombre).all(),
+        "roles": db.query(RolUsuario).filter(RolUsuario.activo.is_(True)).order_by(RolUsuario.nombre).all(),
         "profesionales_disponibles": (
             db.query(Profesional)
-            .filter(Profesional.id_usuario.is_(None))
+            .filter(Profesional.id_usuario.is_(None), Profesional.activo.is_(True))
             .order_by(Profesional.apellidos, Profesional.nombres)
             .all()
         ),
@@ -150,7 +153,7 @@ def actualizar_usuario(
     current_user: UsuarioSistema = Depends(get_current_user),
 ):
     usuario = _usuario_o_404(db, id_usuario)
-    rol = _rol_o_422(db, data.id_rol)
+    rol = _rol_o_422(db, data.id_rol, id_rol_actual=usuario.id_rol)
 
     if usuario.id_usuario == current_user.id_usuario and not _es_rol_admin(rol):
         raise HTTPException(status.HTTP_409_CONFLICT, "No puede quitarse su propio rol de Administrador.")

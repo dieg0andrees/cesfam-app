@@ -88,6 +88,14 @@ export default function UsuariosPage() {
     'Todos los roles'
   );
 
+  // Sólo se ofrecen roles activos; en edición se agrega el rol actual aunque esté deshabilitado.
+  const rolesParaFormulario = () => {
+    const actual = formulario?.registro?.rol;
+    return actual && !opciones.roles.some((r) => r.id_rol === actual.id_rol)
+      ? [...opciones.roles, { ...actual, nombre: `${actual.nombre} (deshabilitado)` }]
+      : opciones.roles;
+  };
+
   // En edición se agrega el profesional ya vinculado, que no figura entre los "sin cuenta".
   const profesionalesParaFormulario = () => {
     const vinculado = formulario?.registro?.profesional;
@@ -327,7 +335,7 @@ export default function UsuariosPage() {
                     style={{ cursor: esPropia ? 'not-allowed' : 'pointer' }}
                   >
                     <option value="">Seleccione un rol</option>
-                    {opciones.roles.map((r) => (
+                    {rolesParaFormulario().map((r) => (
                       <option key={r.id_rol} value={String(r.id_rol)}>
                         {r.nombre}
                       </option>

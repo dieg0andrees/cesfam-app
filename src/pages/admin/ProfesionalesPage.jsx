@@ -34,11 +34,17 @@ const aplicarFiltros = (item, filtros) =>
   (filtros.especialidad === 'todos' || String(item.especialidad_id) === filtros.especialidad) &&
   coincideSituacion(item, filtros.situacion);
 
-const validar = (v) => ({
-  rut: validarRequerido(v.rut) || validarRut(v.rut),
+const validarEdicion = (v) => ({
   nombres: validarRequerido(v.nombres) || validarLargoMaximo(v.nombres, LARGO_MAXIMO.nombrePersona),
   apellidos: validarRequerido(v.apellidos) || validarLargoMaximo(v.apellidos, LARGO_MAXIMO.nombrePersona),
   especialidad_id: validarRequerido(v.especialidad_id),
+});
+
+// El RUT sólo se valida al crear: al editar no se modifica, y registros antiguos
+// podrían tener un dígito verificador inválido que impediría guardar otros cambios.
+const validarCreacion = (v) => ({
+  rut: validarRequerido(v.rut) || validarRut(v.rut),
+  ...validarEdicion(v),
 });
 
 // El RUT no se modifica al editar: identifica a la persona y se vinculará a su cuenta de usuario.
@@ -198,7 +204,7 @@ export default function ProfesionalesPage() {
                   activo: formulario.registro.activo,
                 }
           }
-          validar={validar}
+          validar={formulario.modo === 'crear' ? validarCreacion : validarEdicion}
           onGuardar={(valores) => m.guardar(prepararDatos(valores, formulario.modo))}
           onCerrar={m.cerrarFormulario}
           renderCampos={({ valores, errores, setValor }) => (

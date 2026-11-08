@@ -32,6 +32,7 @@ import models.cita
 import models.atencion_clinica
 import models.receta           # Farmaco, Receta, RecetaDetalle
 import models.usuario          # UsuarioSistema
+import models.admin_catalogos  # TipoExamen, BoxAtencion, PlantillaAnamnesis, ParametrosCesfam
 
 
 @asynccontextmanager

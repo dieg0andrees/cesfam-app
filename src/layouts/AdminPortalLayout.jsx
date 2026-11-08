@@ -176,8 +176,8 @@ export default function AdminPortalLayout() {
 
           {(!colapsado || menuMovilAbierto) && (
             <div className="admin-sidebar-footer">
-              <span style={{ color: 'var(--warning)', fontWeight: 600 }}>Modo demostración</span>
-              <span style={{ color: '#64748b' }}>Datos ficticios en memoria</span>
+              <span style={{ color: 'var(--success)', fontWeight: 600 }}>Conectado a la API</span>
+              <span style={{ color: '#64748b' }}>Datos del CESFAM</span>
             </div>
           )}
         </aside>

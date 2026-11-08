@@ -99,5 +99,9 @@ class RolUsuario(Base):
     id_rol  = Column(Integer, primary_key=True, index=True)
     nombre  = Column(String(50), unique=True, nullable=False)
 
+    # Mantenedor de administración (migración 002)
+    descripcion = Column(String(255), nullable=True)
+    activo      = Column(Boolean, nullable=False, default=True, server_default=true())
+
     # Relaciones
     usuarios = relationship("UsuarioSistema", back_populates="rol")

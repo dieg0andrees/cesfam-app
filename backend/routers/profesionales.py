@@ -47,6 +47,12 @@ def crear_profesional(profesional: schemas.ProfesionalCreate, db: Session = Depe
     return nuevo_profesional
 
 @router.get("/", response_model=list[schemas.ProfesionalResponse])
-def obtener_profesionales(db: Session = Depends(get_db)):
-    profesionales = db.query(model_profesional.Profesional).all()
-    return profesionales
+def obtener_profesionales(incluir_inactivos: bool = False, db: Session = Depends(get_db)):
+    """
+    Por defecto sólo retorna profesionales activos (los que se pueden agendar).
+    Los deshabilitados desde el portal de administración se omiten salvo ?incluir_inactivos=true.
+    """
+    query = db.query(model_profesional.Profesional)
+    if not incluir_inactivos:
+        query = query.filter(model_profesional.Profesional.activo.is_(True))
+    return query.all()
