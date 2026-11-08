@@ -15,7 +15,7 @@ FIX aplicados:
         · ?fecha=2026-01-15         → citas de esa fecha
         · ?todos=true               → TODA la tabla (para depuración)
 """
-from datetime import date
+from datetime import date, datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -122,7 +122,25 @@ def obtener_citas(
     query = _query_con_relaciones(db)
 
     if not todos:
-        fecha_consulta = fecha or date.today()
+        # Garantizar que fecha_consulta sea una instancia nativa de datetime.date,
+        # coincidiendo exactamente con Column(Date) del modelo Cita y lo esperado por SQLAlchemy.
+        if fecha is None:
+            fecha_consulta: date = date.today()
+        elif isinstance(fecha, datetime):
+            fecha_consulta = fecha.date()
+        elif isinstance(fecha, date):
+            fecha_consulta = fecha
+        elif isinstance(fecha, str):
+            try:
+                fecha_consulta = date.fromisoformat(fecha.strip())
+            except ValueError:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Formato de fecha inválido. Utilice el formato YYYY-MM-DD.",
+                )
+        else:
+            fecha_consulta = date.today()
+
         query = query.filter(models.Cita.fecha_cita == fecha_consulta)
 
     citas = query.order_by(models.Cita.hora_cita).all()

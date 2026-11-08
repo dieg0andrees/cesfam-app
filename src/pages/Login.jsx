@@ -205,11 +205,25 @@ export default function Login() {
     setSubmitting(true);
 
     try {
-      // Pasamos un objeto vacío {} como requiredAttributes para evitar enviar email u otros atributos inmutables
+      // El User Pool de AWS Cognito exige los atributos estándar 'name' y 'family_name' como obligatorios al responder al desafío NEW_PASSWORD_REQUIRED.
+      // Se utiliza la primera parte del correo/usuario como nombre temporal y 'CESFAM' como apellido de respaldo.
+      const rawUser = username?.trim() || (typeof cognitoChallengeUser?.getUsername === 'function' ? cognitoChallengeUser.getUsername() : '') || '';
+      const emailPrefix = rawUser.includes('@') ? rawUser.split('@')[0].trim() : rawUser;
+      const nombreTemporal =
+        cognitoChallengeUser?.challengeParam?.userAttributes?.name ||
+        emailPrefix ||
+        'Administrador';
+      const apellidoTemporal =
+        cognitoChallengeUser?.challengeParam?.userAttributes?.family_name ||
+        'CESFAM';
+
       const result = await completeNewPasswordChallenge(
         cognitoChallengeUser,
         newPassword,
-        {}
+        {
+          name: nombreTemporal,
+          family_name: apellidoTemporal,
+        }
       );
 
       // Clave cambiada y sesión JWT establecida

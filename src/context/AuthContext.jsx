@@ -259,6 +259,29 @@ export function AuthProvider({ children }) {
           });
         }
 
+        // Si Cognito requiere 'name' o 'family_name' y no se especificaron, asegurar valores por defecto
+        if (!sanitizedAttributes.name) {
+          const userParam = cognitoUser?.challengeParam?.userAttributes?.name;
+          const usernameFallback = (typeof cognitoUser?.getUsername === 'function' ? cognitoUser.getUsername() : '') || '';
+          const nameFallback = userParam || (usernameFallback.includes('@') ? usernameFallback.split('@')[0] : usernameFallback) || 'Administrador';
+          sanitizedAttributes.name = nameFallback;
+        }
+
+        if (!sanitizedAttributes.family_name) {
+          const userFamilyParam = cognitoUser?.challengeParam?.userAttributes?.family_name;
+          sanitizedAttributes.family_name = userFamilyParam || 'CESFAM';
+        }
+
+        // Inspeccionar requiredAttributes reportados por Cognito en el desafío para suplir cualquier otro atributo mandatorio
+        if (Array.isArray(cognitoUser?.challengeParam?.requiredAttributes)) {
+          cognitoUser.challengeParam.requiredAttributes.forEach((attr) => {
+            const cleanAttr = attr.replace(/^userAttributes\./, '');
+            if (!sanitizedAttributes[cleanAttr] && !['email', 'email_verified', 'phone_number', 'phone_number_verified', 'sub'].includes(cleanAttr.toLowerCase())) {
+              sanitizedAttributes[cleanAttr] = cleanAttr === 'family_name' ? 'CESFAM' : 'CESFAM';
+            }
+          });
+        }
+
         cognitoUser.completeNewPasswordChallenge(newPassword, sanitizedAttributes, {
           onSuccess: (session) => {
             construirUsuario(cognitoUser, session)
