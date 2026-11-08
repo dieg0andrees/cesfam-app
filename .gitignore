@@ -23,6 +23,11 @@ dist-ssr
 *.sln
 *.sw?
 
+# Variables de entorno con secretos (llaves de AWS, etc.). Sólo se versiona el .env.example
+.env
+.env.*
+!.env.example
+
 # Bases de datos locales
 *.db
 *.sqlite3

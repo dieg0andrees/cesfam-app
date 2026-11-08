@@ -14,7 +14,7 @@ Convención de cada mantenedor:
 from fastapi import APIRouter, Depends
 
 from dependencies import ROLES_ADMIN, require_roles
-from routers.admin import estados_cita
+from routers.admin import estados_cita, usuarios
 
 router = APIRouter(
     prefix="/api/v1/admin",
@@ -22,3 +22,4 @@ router = APIRouter(
 )
 
 router.include_router(estados_cita.router)
+router.include_router(usuarios.router)

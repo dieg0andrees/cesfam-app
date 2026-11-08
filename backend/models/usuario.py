@@ -23,6 +23,10 @@ class UsuarioSistema(Base):
 
     id_usuario       = Column(Integer, primary_key=True, index=True)
     email            = Column(String(150), unique=True, nullable=False, index=True)
+    # Nombre de la persona (también se envía a Cognito como name / family_name).
+    # Nullable: las cuentas creadas antes de la migración 002 no lo tienen.
+    nombres          = Column(String(100), nullable=True)
+    apellidos        = Column(String(100), nullable=True)
     activo           = Column(Boolean, default=True, nullable=False)
     creado_en        = Column(DateTime(timezone=True), server_default=func.now())
 

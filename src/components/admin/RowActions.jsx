@@ -3,7 +3,11 @@ import { Pencil, Power, PowerOff } from 'lucide-react';
 /**
  * RowActions — Botones Editar y Deshabilitar/Habilitar de una fila del listado.
  */
-export default function RowActions({ nombre, activo, procesando, onEditar, onDeshabilitar, onHabilitar }) {
+/**
+ * @param {string} [bloqueoDeshabilitar] Si se indica, el botón Deshabilitar queda inactivo y
+ *   el texto se muestra como explicación (ej. un administrador no puede deshabilitarse a sí mismo).
+ */
+export default function RowActions({ nombre, activo, procesando, onEditar, onDeshabilitar, onHabilitar, bloqueoDeshabilitar }) {
   return (
     <div className="action-group" style={{ justifyContent: 'center' }}>
       <button
@@ -21,8 +25,8 @@ export default function RowActions({ nombre, activo, procesando, onEditar, onDes
           type="button"
           className="btn-action btn-action-danger"
           onClick={onDeshabilitar}
-          disabled={procesando}
-          title={`Deshabilitar "${nombre}"`}
+          disabled={procesando || Boolean(bloqueoDeshabilitar)}
+          title={bloqueoDeshabilitar || `Deshabilitar "${nombre}"`}
         >
           <PowerOff size={14} />
           <span>Deshabilitar</span>

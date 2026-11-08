@@ -17,7 +17,7 @@ import { limpiarErrores } from '../../utils/validators';
  * @param {(valores) => object} props.validar          Retorna { campo: 'mensaje' | null }.
  * @param {(valores) => Promise<void>} props.onGuardar Si lanza un error, se muestra en el modal.
  * @param {Function} props.onCerrar
- * @param {(ctx: {valores, errores, setValor, guardando}) => any} props.renderCampos
+ * @param {(ctx: {valores, errores, setValor, setCampos, guardando}) => any} props.renderCampos
  * @param {string}   [props.textoGuardar]
  */
 export default function EntityFormModal({
@@ -45,12 +45,15 @@ export default function EntityFormModal({
     return () => document.removeEventListener('keydown', alPresionar);
   }, [guardando, onCerrar]);
 
-  const setValor = (campo, valor) => {
-    const nuevos = { ...valores, [campo]: valor };
+  // Cambia uno o varios campos a la vez (ej. al elegir un profesional se completan sus nombres).
+  const setCampos = (cambios) => {
+    const nuevos = { ...valores, ...cambios };
     setValores(nuevos);
     // Tras el primer intento de envío, la validación se actualiza mientras se corrige.
     if (intentoEnviar) setErrores(limpiarErrores(validar(nuevos)));
   };
+
+  const setValor = (campo, valor) => setCampos({ [campo]: valor });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -117,7 +120,7 @@ export default function EntityFormModal({
               </div>
             )}
             <fieldset disabled={guardando} style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}>
-              {renderCampos({ valores, errores, setValor, guardando })}
+              {renderCampos({ valores, errores, setValor, setCampos, guardando })}
             </fieldset>
           </div>
 

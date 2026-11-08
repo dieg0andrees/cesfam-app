@@ -93,13 +93,17 @@ export default function Login() {
    */
   const redirectByRole = (role) => {
     const fromPath = location.state?.from?.pathname;
-    if (fromPath && fromPath !== '/login') {
+    const normalizedRole = String(role || '').toLowerCase();
+    const esAdmin = normalizedRole === 'admin' || normalizedRole === 'administrador';
+
+    // El administrador sólo vuelve a la página previa si era del portal de administración;
+    // si venía de "/" (vista clínica), se le lleva a su portal.
+    if (fromPath && fromPath !== '/login' && (!esAdmin || fromPath.startsWith('/admin'))) {
       navigate(fromPath, { replace: true });
       return;
     }
 
-    const normalizedRole = String(role || '').toLowerCase();
-    if (normalizedRole === 'admin' || normalizedRole === 'administrador') {
+    if (esAdmin) {
       navigate('/admin', { replace: true });
     } else {
       // Tanto Matrona como Secretaria cuentan con su vista adaptada en '/'

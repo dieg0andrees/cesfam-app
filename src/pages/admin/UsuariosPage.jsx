@@ -1,0 +1,380 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Mail } from 'lucide-react';
+import usuariosService from '../../services/admin/usuariosService';
+import { obtenerMensajeError } from '../../services/admin/errores';
+import useMantenedor from '../../hooks/useMantenedor';
+import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../components/admin/toastContext';
+import PageHeader from '../../components/admin/PageHeader';
+import DataTable from '../../components/admin/DataTable';
+import SearchFilterBar from '../../components/admin/SearchFilterBar';
+import Pagination from '../../components/admin/Pagination';
+import EntityFormModal from '../../components/admin/EntityFormModal';
+import ConfirmDialog from '../../components/admin/ConfirmDialog';
+import StatusBadge from '../../components/admin/StatusBadge';
+import Chip from '../../components/admin/Chip';
+import RowActions from '../../components/admin/RowActions';
+import FormField from '../../components/admin/FormField';
+import { propsDeCampo } from '../../components/admin/propsDeCampo';
+import { OPCIONES_SITUACION, coincideSituacion, opcionesConTodos } from '../../utils/adminFiltros';
+import {
+  LARGO_MAXIMO,
+  validarEmail,
+  validarLargoMaximo,
+  validarRequerido,
+} from '../../utils/validators';
+
+const ID_FIELD = 'id_usuario';
+const CAMPOS_BUSQUEDA = ['nombre_completo', 'email', 'rut'];
+const FILTROS_INICIALES = { rol: 'todos', situacion: 'todos' };
+const VALORES_NUEVO = { email: '', nombres: '', apellidos: '', id_rol: '', id_profesional: '' };
+
+const aplicarFiltros = (item, filtros) =>
+  (filtros.rol === 'todos' || String(item.id_rol) === filtros.rol) && coincideSituacion(item, filtros.situacion);
+
+const validar = (v) => ({
+  email: validarRequerido(v.email) || validarLargoMaximo(v.email, LARGO_MAXIMO.email) || validarEmail(v.email),
+  nombres: validarRequerido(v.nombres) || validarLargoMaximo(v.nombres, LARGO_MAXIMO.nombrePersona),
+  apellidos: validarRequerido(v.apellidos) || validarLargoMaximo(v.apellidos, LARGO_MAXIMO.nombrePersona),
+  id_rol: validarRequerido(v.id_rol),
+});
+
+// El email sólo se envía al crear: es la identidad de la cuenta en Cognito y no se modifica.
+const prepararDatos = (v, modo) => ({
+  ...(modo === 'crear' && { email: v.email.trim().toLowerCase() }),
+  nombres: v.nombres.trim(),
+  apellidos: v.apellidos.trim(),
+  id_rol: Number(v.id_rol),
+  id_profesional: v.id_profesional ? Number(v.id_profesional) : null,
+});
+
+const describirUsuario = (u) => u.nombre_completo || u.email;
+const etiquetaProfesional = (p) => `${p.nombres} ${p.apellidos} · ${p.rut}`;
+
+export default function UsuariosPage() {
+  const { user } = useAuth();
+  const { mostrarError } = useToast();
+  const m = useMantenedor({
+    servicio: usuariosService,
+    idField: ID_FIELD,
+    entidad: 'Usuario',
+    describir: describirUsuario,
+    camposBusqueda: CAMPOS_BUSQUEDA,
+    filtrosIniciales: FILTROS_INICIALES,
+    aplicarFiltros,
+  });
+  const { lista, formulario } = m;
+
+  // Roles y profesionales sin cuenta (cambian al crear o editar usuarios).
+  const [opciones, setOpciones] = useState({ roles: [], profesionales_disponibles: [] });
+
+  const cargarOpciones = useCallback(
+    () =>
+      usuariosService
+        .obtenerOpciones()
+        .then(setOpciones)
+        .catch((error) => mostrarError(obtenerMensajeError(error, 'No fue posible cargar los roles y profesionales.'))),
+    [mostrarError]
+  );
+
+  useEffect(() => {
+    cargarOpciones();
+  }, [cargarOpciones]);
+
+  const esCuentaPropia = (fila) => fila[ID_FIELD] === user?.id_usuario;
+
+  const opcionesFiltroRol = opcionesConTodos(
+    opciones.roles.map((r) => ({ valor: String(r.id_rol), etiqueta: r.nombre })),
+    'Todos los roles'
+  );
+
+  // En edición se agrega el profesional ya vinculado, que no figura entre los "sin cuenta".
+  const profesionalesParaFormulario = () => {
+    const vinculado = formulario?.registro?.profesional;
+    const disponibles = opciones.profesionales_disponibles;
+    return vinculado && !disponibles.some((p) => p.id_profesional === vinculado.id_profesional)
+      ? [vinculado, ...disponibles]
+      : disponibles;
+  };
+
+  const guardar = async (valores) => {
+    await m.guardar(prepararDatos(valores, formulario.modo));
+    cargarOpciones();
+  };
+
+  const columnas = [
+    {
+      clave: 'nombre_completo',
+      encabezado: 'Usuario',
+      render: (fila) => (
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <strong style={{ color: 'var(--text-main)', fontSize: '0.95rem' }}>
+            {fila.nombre_completo || <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>Sin nombre registrado</span>}
+            {esCuentaPropia(fila) && (
+              <span className="admin-pill" style={{ marginLeft: '0.5rem' }}>
+                USTED
+              </span>
+            )}
+          </strong>
+          <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{fila.email}</span>
+        </div>
+      ),
+    },
+    {
+      clave: 'rol',
+      encabezado: 'Rol',
+      ancho: '150px',
+      render: (fila) => <Chip>{fila.rol?.nombre}</Chip>,
+    },
+    {
+      clave: 'rut',
+      encabezado: 'Profesional vinculado',
+      ancho: '170px',
+      render: (fila) =>
+        fila.profesional ? (
+          <span style={{ fontFamily: 'monospace', fontSize: '0.85rem', whiteSpace: 'nowrap' }}>{fila.profesional.rut}</span>
+        ) : (
+          <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>—</span>
+        ),
+    },
+    {
+      clave: 'activo',
+      encabezado: 'Situación',
+      ancho: '120px',
+      alineacion: 'center',
+      render: (fila) => <StatusBadge activo={fila.activo} />,
+    },
+    {
+      clave: 'acciones',
+      encabezado: 'Acciones',
+      ancho: '250px',
+      alineacion: 'center',
+      render: (fila) => (
+        <RowActions
+          nombre={describirUsuario(fila)}
+          activo={fila.activo}
+          procesando={m.procesandoId === fila[ID_FIELD]}
+          onEditar={() => m.abrirEditar(fila)}
+          onDeshabilitar={() => m.pedirDeshabilitar(fila)}
+          onHabilitar={() => m.cambiarEstado(fila, true)}
+          bloqueoDeshabilitar={esCuentaPropia(fila) ? 'No puede deshabilitar su propia cuenta' : undefined}
+        />
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <PageHeader
+        titulo="Usuarios"
+        subtitulo="Cuentas de acceso al sistema. Las contraseñas las gestiona AWS Cognito."
+        textoAgregar="Agregar usuario"
+        onAgregar={m.abrirCrear}
+      />
+
+      <SearchFilterBar
+        id="usuarios"
+        busqueda={lista.busqueda}
+        onBusquedaChange={lista.setBusqueda}
+        etiquetaBusqueda="Buscar por nombre, correo o RUT"
+        placeholder="Ej: Camila, matrona@cesfam.cl..."
+        filtros={[
+          { clave: 'rol', etiqueta: 'Rol', valor: lista.filtros.rol, opciones: opcionesFiltroRol },
+          { clave: 'situacion', etiqueta: 'Situación', valor: lista.filtros.situacion, opciones: OPCIONES_SITUACION },
+        ]}
+        onFiltroChange={lista.setFiltro}
+        onLimpiar={lista.limpiarFiltros}
+      />
+
+      <DataTable
+        titulo="Usuarios registrados"
+        columnas={columnas}
+        filas={lista.itemsPagina}
+        idField={ID_FIELD}
+        cargando={lista.cargando}
+        error={lista.errorCarga}
+        onReintentar={lista.recargar}
+        totalFiltrados={lista.totalFiltrados}
+        totalItems={lista.items.length}
+        hayFiltrosActivos={lista.hayFiltrosActivos}
+        onLimpiarFiltros={lista.limpiarFiltros}
+        pie={
+          <Pagination
+            pagina={lista.pagina}
+            totalPaginas={lista.totalPaginas}
+            totalItems={lista.totalFiltrados}
+            tamanoPagina={lista.tamanoPagina}
+            onCambiarPagina={lista.setPagina}
+            etiquetaItems="usuarios"
+          />
+        }
+      />
+
+      {formulario && (
+        <EntityFormModal
+          modo={formulario.modo}
+          titulo={formulario.modo === 'crear' ? 'Registrar usuario' : 'Modificar usuario'}
+          textoGuardar={formulario.modo === 'crear' ? 'Crear cuenta' : undefined}
+          valoresIniciales={
+            formulario.modo === 'crear'
+              ? VALORES_NUEVO
+              : {
+                  email: formulario.registro.email,
+                  nombres: formulario.registro.nombres ?? '',
+                  apellidos: formulario.registro.apellidos ?? '',
+                  id_rol: String(formulario.registro.id_rol),
+                  id_profesional: formulario.registro.profesional
+                    ? String(formulario.registro.profesional.id_profesional)
+                    : '',
+                }
+          }
+          validar={validar}
+          onGuardar={guardar}
+          onCerrar={m.cerrarFormulario}
+          renderCampos={({ valores, errores, setValor, setCampos }) => {
+            const esPropia = formulario.modo === 'editar' && esCuentaPropia(formulario.registro);
+            const profesionales = profesionalesParaFormulario();
+
+            // Al vincular un profesional se proponen sus nombres si aún están vacíos.
+            const elegirProfesional = (idProfesional) => {
+              const p = profesionales.find((x) => String(x.id_profesional) === idProfesional);
+              setCampos({
+                id_profesional: idProfesional,
+                ...(p && !valores.nombres.trim() && { nombres: p.nombres }),
+                ...(p && !valores.apellidos.trim() && { apellidos: p.apellidos }),
+              });
+            };
+
+            return (
+              <div className="admin-form-grid">
+                {formulario.modo === 'crear' && (
+                  <div
+                    className="admin-span-2"
+                    style={{
+                      display: 'flex',
+                      gap: '0.6rem',
+                      padding: '0.75rem 1rem',
+                      borderRadius: 'var(--radius-sm)',
+                      backgroundColor: 'var(--primary-light)',
+                      color: 'var(--primary-dark)',
+                      fontSize: '0.85rem',
+                    }}
+                  >
+                    <Mail size={18} style={{ flexShrink: 0 }} />
+                    <span>
+                      AWS Cognito enviará a este correo una <strong>contraseña temporal</strong> (válida por 7 días). La
+                      persona deberá cambiarla en su primer ingreso.
+                    </span>
+                  </div>
+                )}
+
+                <FormField
+                  etiqueta="Correo institucional"
+                  htmlFor="usuario-email"
+                  requerido
+                  error={errores.email}
+                  ayuda={formulario.modo === 'crear' ? 'Será su usuario para iniciar sesión.' : 'El correo no se puede modificar.'}
+                  className="admin-span-2"
+                >
+                  <input
+                    {...propsDeCampo('usuario-email', errores.email)}
+                    type="email"
+                    value={valores.email}
+                    onChange={(e) => setValor('email', e.target.value)}
+                    maxLength={LARGO_MAXIMO.email}
+                    placeholder="Ej: nombre.apellido@cesfam.cl"
+                    disabled={formulario.modo === 'editar'}
+                    style={formulario.modo === 'editar' ? { backgroundColor: '#f1f5f9', cursor: 'not-allowed' } : undefined}
+                    autoFocus={formulario.modo === 'crear'}
+                  />
+                </FormField>
+
+                <FormField etiqueta="Nombres" htmlFor="usuario-nombres" requerido error={errores.nombres}>
+                  <input
+                    {...propsDeCampo('usuario-nombres', errores.nombres)}
+                    type="text"
+                    value={valores.nombres}
+                    onChange={(e) => setValor('nombres', e.target.value)}
+                    maxLength={LARGO_MAXIMO.nombrePersona}
+                    placeholder="Ej: Camila Andrea"
+                    autoFocus={formulario.modo === 'editar'}
+                  />
+                </FormField>
+
+                <FormField etiqueta="Apellidos" htmlFor="usuario-apellidos" requerido error={errores.apellidos}>
+                  <input
+                    {...propsDeCampo('usuario-apellidos', errores.apellidos)}
+                    type="text"
+                    value={valores.apellidos}
+                    onChange={(e) => setValor('apellidos', e.target.value)}
+                    maxLength={LARGO_MAXIMO.nombrePersona}
+                    placeholder="Ej: Rojas Fuentes"
+                  />
+                </FormField>
+
+                <FormField
+                  etiqueta="Rol"
+                  htmlFor="usuario-rol"
+                  requerido
+                  error={errores.id_rol}
+                  ayuda={esPropia ? 'No puede cambiar su propio rol.' : 'Define a qué funciones del sistema accede.'}
+                >
+                  <select
+                    {...propsDeCampo('usuario-rol', errores.id_rol)}
+                    value={valores.id_rol}
+                    onChange={(e) => setValor('id_rol', e.target.value)}
+                    disabled={esPropia}
+                    style={{ cursor: esPropia ? 'not-allowed' : 'pointer' }}
+                  >
+                    <option value="">Seleccione un rol</option>
+                    {opciones.roles.map((r) => (
+                      <option key={r.id_rol} value={String(r.id_rol)}>
+                        {r.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+
+                <FormField
+                  etiqueta="Profesional vinculado"
+                  htmlFor="usuario-profesional"
+                  ayuda="Opcional. Para matronas y otros profesionales con ficha en el CESFAM."
+                >
+                  <select
+                    {...propsDeCampo('usuario-profesional', null)}
+                    value={valores.id_profesional}
+                    onChange={(e) => elegirProfesional(e.target.value)}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    <option value="">Sin profesional vinculado</option>
+                    {profesionales.map((p) => (
+                      <option key={p.id_profesional} value={String(p.id_profesional)}>
+                        {etiquetaProfesional(p)}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+              </div>
+            );
+          }}
+        />
+      )}
+
+      {m.porDeshabilitar && (
+        <ConfirmDialog
+          titulo="¿Deshabilitar usuario?"
+          mensaje={
+            <>
+              <strong>{describirUsuario(m.porDeshabilitar)}</strong> ({m.porDeshabilitar.email}) no podrá iniciar sesión en
+              el sistema. Su cuenta y sus registros se conservan y podrá habilitarla nuevamente cuando lo necesite.
+            </>
+          }
+          textoConfirmar="Deshabilitar"
+          procesando={m.procesandoId === m.porDeshabilitar[ID_FIELD]}
+          onConfirmar={() => m.cambiarEstado(m.porDeshabilitar, false)}
+          onCancelar={m.cancelarDeshabilitar}
+        />
+      )}
+    </>
+  );
+}

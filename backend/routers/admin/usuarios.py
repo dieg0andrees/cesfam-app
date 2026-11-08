@@ -1,0 +1,218 @@
+"""
+routers/admin/usuarios.py — Mantenedor de Usuarios (R12).
+
+Cada cuenta vive en dos lugares que deben quedar sincronizados:
+  - AWS Cognito: identidad y contraseña (la genera Cognito y la envía por correo).
+  - usuario_sistema: rol, activo y nombre (fuente de autorización del backend).
+
+Orden de las operaciones y reversión si algo falla:
+  - Crear:        Cognito → BD. Si la BD falla, se elimina la cuenta recién creada en Cognito.
+  - Modificar:    BD (sin confirmar) → Cognito (nombre) → confirmar BD.
+  - Hab./Deshab.: BD (sin confirmar) → Cognito → confirmar BD. Si la BD falla, se revierte Cognito.
+Cambiar el rol sólo toca la BD: los grupos de Cognito no se usan para autorizar.
+"""
+import logging
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session, joinedload
+
+from cognito_admin import CognitoAdmin, get_cognito_admin
+from database import get_db
+from dependencies import ROL_ADMINISTRADOR, get_current_user
+from models.catalogos import RolUsuario
+from models.profesional import Profesional
+from models.usuario import UsuarioSistema
+from routers.admin.comun import validar_unico
+from schemas.admin import (
+    CambioEstadoRequest,
+    OpcionesUsuarioResponse,
+    UsuarioAdminCreate,
+    UsuarioAdminResponse,
+    UsuarioAdminUpdate,
+)
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter(prefix="/usuarios", tags=["Administración · Usuarios"])
+
+
+# ─── Helpers ───────────────────────────────────────────────────────────────────
+
+def _consulta_usuarios(db: Session):
+    return db.query(UsuarioSistema).options(
+        joinedload(UsuarioSistema.rol),
+        joinedload(UsuarioSistema.profesional),
+    )
+
+
+def _usuario_o_404(db: Session, id_usuario: int) -> UsuarioSistema:
+    usuario = _consulta_usuarios(db).filter(UsuarioSistema.id_usuario == id_usuario).first()
+    if usuario is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Usuario con ID {id_usuario} no encontrado.")
+    return usuario
+
+
+def _rol_o_422(db: Session, id_rol: int) -> RolUsuario:
+    rol = db.get(RolUsuario, id_rol)
+    if rol is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "El rol seleccionado no existe.")
+    return rol
+
+
+def _profesional_disponible(db: Session, id_profesional: int, id_usuario_actual: int | None = None) -> Profesional:
+    """El profesional debe existir y no estar vinculado a otra cuenta."""
+    profesional = db.get(Profesional, id_profesional)
+    if profesional is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "El profesional seleccionado no existe.")
+    if profesional.id_usuario is not None and profesional.id_usuario != id_usuario_actual:
+        raise HTTPException(status.HTTP_409_CONFLICT, "El profesional seleccionado ya tiene una cuenta de usuario.")
+    return profesional
+
+
+def _es_rol_admin(rol: RolUsuario) -> bool:
+    return rol.nombre.strip().casefold() == ROL_ADMINISTRADOR.casefold()
+
+
+# ─── Endpoints ─────────────────────────────────────────────────────────────────
+
+@router.get("", response_model=list[UsuarioAdminResponse], summary="Listar usuarios (incluye inactivos)")
+def listar_usuarios(db: Session = Depends(get_db)):
+    return _consulta_usuarios(db).order_by(UsuarioSistema.id_usuario).all()
+
+
+@router.get("/opciones", response_model=OpcionesUsuarioResponse, summary="Roles y profesionales sin cuenta (formulario)")
+def opciones_usuario(db: Session = Depends(get_db)):
+    return {
+        "roles": db.query(RolUsuario).order_by(RolUsuario.nombre).all(),
+        "profesionales_disponibles": (
+            db.query(Profesional)
+            .filter(Profesional.id_usuario.is_(None))
+            .order_by(Profesional.apellidos, Profesional.nombres)
+            .all()
+        ),
+    }
+
+
+@router.post(
+    "",
+    response_model=UsuarioAdminResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Registrar usuario (crea la cuenta en Cognito y envía la contraseña temporal por correo)",
+)
+def crear_usuario(
+    data: UsuarioAdminCreate,
+    db: Session = Depends(get_db),
+    cognito: CognitoAdmin = Depends(get_cognito_admin),
+):
+    # 1. Validaciones locales antes de tocar AWS
+    validar_unico(db, UsuarioSistema.email, data.email, f"Ya existe un usuario con el correo {data.email}.")
+    _rol_o_422(db, data.id_rol)
+    profesional = _profesional_disponible(db, data.id_profesional) if data.id_profesional else None
+
+    # 2. Cognito (si falla, no se guardó nada todavía)
+    cognito.crear_usuario(data.email, data.nombres, data.apellidos)
+
+    # 3. BD; si falla, se revierte la cuenta de Cognito
+    try:
+        usuario = UsuarioSistema(
+            email=data.email,
+            nombres=data.nombres,
+            apellidos=data.apellidos,
+            id_rol=data.id_rol,
+            activo=True,
+        )
+        db.add(usuario)
+        db.flush()  # asigna id_usuario
+        if profesional is not None:
+            profesional.id_usuario = usuario.id_usuario
+        db.commit()
+    except Exception:
+        db.rollback()
+        logger.exception("[Usuarios] No se pudo guardar %s; se revierte la cuenta de Cognito.", data.email)
+        try:
+            cognito.eliminar(data.email)
+        except HTTPException:
+            logger.error("[Usuarios] No se pudo revertir la cuenta %s en Cognito: eliminarla manualmente.", data.email)
+        raise HTTPException(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "No fue posible guardar el usuario. La cuenta creada en Cognito fue revertida.",
+        )
+
+    return _usuario_o_404(db, usuario.id_usuario)
+
+
+@router.put("/{id_usuario}", response_model=UsuarioAdminResponse, summary="Modificar usuario (nombre, rol y profesional)")
+def actualizar_usuario(
+    id_usuario: int,
+    data: UsuarioAdminUpdate,
+    db: Session = Depends(get_db),
+    cognito: CognitoAdmin = Depends(get_cognito_admin),
+    current_user: UsuarioSistema = Depends(get_current_user),
+):
+    usuario = _usuario_o_404(db, id_usuario)
+    rol = _rol_o_422(db, data.id_rol)
+
+    if usuario.id_usuario == current_user.id_usuario and not _es_rol_admin(rol):
+        raise HTTPException(status.HTTP_409_CONFLICT, "No puede quitarse su propio rol de Administrador.")
+
+    # Cambio de profesional vinculado (primero se libera el anterior por la restricción UNIQUE)
+    id_actual = usuario.profesional.id_profesional if usuario.profesional else None
+    if data.id_profesional != id_actual:
+        if usuario.profesional is not None:
+            usuario.profesional.id_usuario = None
+            db.flush()
+        if data.id_profesional is not None:
+            _profesional_disponible(db, data.id_profesional, usuario.id_usuario).id_usuario = usuario.id_usuario
+
+    cambio_nombre = (usuario.nombres, usuario.apellidos) != (data.nombres, data.apellidos)
+    usuario.nombres, usuario.apellidos, usuario.id_rol = data.nombres, data.apellidos, data.id_rol
+
+    try:
+        db.flush()
+        if cambio_nombre:
+            cognito.actualizar_nombre(usuario.email, data.nombres, data.apellidos)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+
+    db.expire_all()
+    return _usuario_o_404(db, id_usuario)
+
+
+@router.patch(
+    "/{id_usuario}/estado",
+    response_model=UsuarioAdminResponse,
+    summary="Habilitar o deshabilitar usuario (BD y Cognito)",
+)
+def cambiar_estado_usuario(
+    id_usuario: int,
+    data: CambioEstadoRequest,
+    db: Session = Depends(get_db),
+    cognito: CognitoAdmin = Depends(get_cognito_admin),
+    current_user: UsuarioSistema = Depends(get_current_user),
+):
+    usuario = _usuario_o_404(db, id_usuario)
+    if usuario.id_usuario == current_user.id_usuario and not data.activo:
+        raise HTTPException(status.HTTP_409_CONFLICT, "No puede deshabilitar su propia cuenta.")
+
+    usuario.activo = data.activo
+    db.flush()
+    if data.activo:
+        cognito.habilitar(usuario.email)
+    else:
+        cognito.deshabilitar(usuario.email)
+
+    try:
+        db.commit()
+    except Exception:
+        db.rollback()
+        # Se deja Cognito como estaba antes para no desincronizar ambos lados.
+        try:
+            (cognito.deshabilitar if data.activo else cognito.habilitar)(usuario.email)
+        except HTTPException:
+            logger.error("[Usuarios] No se pudo revertir el estado de %s en Cognito.", usuario.email)
+        raise
+
+    db.expire_all()
+    return _usuario_o_404(db, id_usuario)

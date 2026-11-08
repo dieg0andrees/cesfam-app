@@ -8,6 +8,8 @@ create_all() las genera al iniciar la API.
 Cambios:
   1. estado_cita: descripcion, color, activo (baja lógica, default TRUE).
      Backfill de descripción y color para los 6 estados oficiales (IDs 1-6).
+  2. usuario_sistema: nombres, apellidos (mantenedor de Usuarios).
+     Backfill desde el profesional vinculado, si la cuenta tiene uno.
 
 Características:
   - Idempotente: sólo agrega las columnas que faltan y sólo completa valores NULL.
@@ -33,6 +35,8 @@ COLUMNAS_NUEVAS = [
     ("estado_cita", "descripcion", "VARCHAR(255)"),
     ("estado_cita", "color",       "VARCHAR(7)"),
     ("estado_cita", "activo",      "BOOLEAN NOT NULL DEFAULT TRUE"),
+    ("usuario_sistema", "nombres",   "VARCHAR(100)"),
+    ("usuario_sistema", "apellidos", "VARCHAR(100)"),
 ]
 
 # Valores iniciales de los estados oficiales del flujo de atención (routers/citas.py).
@@ -83,6 +87,21 @@ def _backfill_estado_cita(conn) -> None:
         _log(f"estado_cita: color asignado a {actualizados} registro(s)")
 
 
+def _backfill_usuario_sistema(conn) -> None:
+    """Completa nombres/apellidos vacíos con los del profesional vinculado."""
+    resultado = conn.execute(text(
+        """
+        UPDATE usuario_sistema
+           SET nombres   = (SELECT p.nombres   FROM profesional p WHERE p.id_usuario = usuario_sistema.id_usuario),
+               apellidos = (SELECT p.apellidos FROM profesional p WHERE p.id_usuario = usuario_sistema.id_usuario)
+         WHERE nombres IS NULL
+           AND EXISTS (SELECT 1 FROM profesional p WHERE p.id_usuario = usuario_sistema.id_usuario)
+        """
+    ))
+    if resultado.rowcount:
+        _log(f"usuario_sistema: nombre completado desde el profesional en {resultado.rowcount} cuenta(s)")
+
+
 def main() -> None:
     with engine.connect() as conn:
         faltantes = _columnas_faltantes(conn)
@@ -103,8 +122,11 @@ def main() -> None:
             conn.execute(text(f"ALTER TABLE {tabla} ADD COLUMN {columna} {ddl}"))
             _log(f"{tabla}.{columna} agregada")
 
-        if "estado_cita" in inspect(conn).get_table_names():
+        tablas = set(inspect(conn).get_table_names())
+        if "estado_cita" in tablas:
             _backfill_estado_cita(conn)
+        if {"usuario_sistema", "profesional"} <= tablas:
+            _backfill_usuario_sistema(conn)
 
     _log("Completada correctamente.")
 

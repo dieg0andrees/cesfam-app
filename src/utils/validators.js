@@ -17,6 +17,7 @@ export const LARGO_MAXIMO = {
   nombrePersona: 100,
   nombreCesfam: 100,
   direccion: 255,
+  email: 150,
 };
 
 export function validarRequerido(valor) {

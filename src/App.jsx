@@ -19,10 +19,19 @@ import PlantillasAnamnesisPage from './pages/admin/PlantillasAnamnesisPage';
 import ProfesionalesPage from './pages/admin/ProfesionalesPage';
 import EspecialidadesPage from './pages/admin/EspecialidadesPage';
 import ParametrosCesfamPage from './pages/admin/ParametrosCesfamPage';
-import MantenedorPendiente from './pages/admin/MantenedorPendiente';
-import { AuthProvider, CLINICAL_ROLES, ADMINISTRATIVE_ROLES } from './context/AuthContext';
+import UsuariosPage from './pages/admin/UsuariosPage';
+import { AuthProvider, CLINICAL_ROLES, ADMINISTRATIVE_ROLES, useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import './App.css';
+
+// Página de inicio según el rol: el administrador tiene su propio portal y no usa la vista clínica.
+function InicioSegunRol() {
+  const { user } = useAuth();
+  if (user?.rol === 'admin') {
+    return <Navigate to="/admin" replace />;
+  }
+  return <Home />;
+}
 
 function App() {
   return (
@@ -42,7 +51,7 @@ function App() {
             }
           >
             {/* Dashboard Principal (Renderizado condicional por rol) */}
-            <Route index element={<Home />} />
+            <Route index element={<InicioSegunRol />} />
 
             {/* ── RUTAS EXCLUSIVAS DE ROL CLÍNICO (Matrona / Médico) ── */}
             <Route
@@ -167,7 +176,7 @@ function App() {
             }
           >
             <Route index element={<Navigate to="estados-cita" replace />} />
-            <Route path="usuarios" element={<MantenedorPendiente titulo="Usuarios" />} />
+            <Route path="usuarios" element={<UsuariosPage />} />
             <Route path="roles" element={<RolesPage />} />
             <Route path="estados-cita" element={<EstadosCitaPage />} />
             <Route path="farmacos" element={<FarmacosPage />} />
