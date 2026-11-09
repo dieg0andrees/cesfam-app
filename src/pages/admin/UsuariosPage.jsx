@@ -155,7 +155,7 @@ export default function UsuariosPage() {
     {
       clave: 'acciones',
       encabezado: 'Acciones',
-      ancho: '250px',
+      ancho: '340px',
       alineacion: 'center',
       render: (fila) => (
         <RowActions
@@ -166,6 +166,8 @@ export default function UsuariosPage() {
           onDeshabilitar={() => m.pedirDeshabilitar(fila)}
           onHabilitar={() => m.cambiarEstado(fila, true)}
           bloqueoDeshabilitar={esCuentaPropia(fila) ? 'No puede deshabilitar su propia cuenta' : undefined}
+          onEliminar={() => m.pedirEliminar(fila)}
+          bloqueoEliminar={esCuentaPropia(fila) ? 'No puede eliminar su propia cuenta' : undefined}
         />
       ),
     },
@@ -381,6 +383,27 @@ export default function UsuariosPage() {
           procesando={m.procesandoId === m.porDeshabilitar[ID_FIELD]}
           onConfirmar={() => m.cambiarEstado(m.porDeshabilitar, false)}
           onCancelar={m.cancelarDeshabilitar}
+        />
+      )}
+
+      {m.porEliminar && (
+        <ConfirmDialog
+          titulo="¿Eliminar usuario definitivamente?"
+          mensaje={
+            <>
+              Se eliminará la cuenta de <strong>{describirUsuario(m.porEliminar)}</strong> ({m.porEliminar.email}) del sistema y
+              de AWS Cognito, junto con sus plantillas de anamnesis. <strong>Esta acción no se puede deshacer.</strong>
+              {m.porEliminar.profesional && ' Su ficha de profesional se conserva, sin cuenta vinculada.'} Si sólo quiere
+              impedir el acceso, use Deshabilitar.
+            </>
+          }
+          textoConfirmar="Eliminar definitivamente"
+          procesando={m.procesandoId === m.porEliminar[ID_FIELD]}
+          onConfirmar={async () => {
+            // Al eliminar una cuenta, su profesional vuelve a quedar disponible para vincular.
+            if (await m.eliminar(m.porEliminar)) cargarOpciones();
+          }}
+          onCancelar={m.cancelarEliminar}
         />
       )}
     </>

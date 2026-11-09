@@ -2,28 +2,15 @@ import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { apiClient } from '../api/axiosConfig';
 import { calcularEdad, formatearFechaHora } from '../utils/dateUtils';
+import { useAuth } from '../context/AuthContext';
 
 export default function HistorialMedico() {
   const { idPaciente } = useParams();
 
-  // Control de Acceso basado en Roles (RBAC)
-  const [userRole] = useState(() => {
-    try {
-      const auth = localStorage.getItem('cesfam_auth');
-      if (auth) {
-        const parsed = JSON.parse(auth);
-        if (parsed.role) return parsed.role;
-      }
-    } catch {
-      // ignore
-    }
-    return localStorage.getItem('userRole') || 'Secretaria';
-  });
-
-  const isClinico = userRole.toLowerCase().includes('matrona') ||
-                    userRole.toLowerCase().includes('medico') ||
-                    userRole.toLowerCase().includes('médico') ||
-                    userRole.toLowerCase().includes('profesional');
+  // Control de Acceso basado en Roles (RBAC): rol del usuario autenticado (AuthContext → /api/v1/me).
+  // Antes se leía de localStorage del login simulado; con Cognito no existe y se asumía "Secretaria".
+  const { user, isClinico } = useAuth();
+  const userRole = user?.rolNombre || user?.rol || 'Sin rol';
 
   const [paciente, setPaciente] = useState(null);
   const [historial, setHistorial] = useState([]);

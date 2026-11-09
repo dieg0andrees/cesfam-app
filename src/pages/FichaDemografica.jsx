@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { apiClient } from '../api/axiosConfig';
 import { calcularEdad, formatearFecha } from '../utils/dateUtils';
+import { useAuth } from '../context/AuthContext';
 
 export default function FichaDemografica() {
   const { idPaciente } = useParams();
@@ -11,24 +12,9 @@ export default function FichaDemografica() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState(null);
 
-  // Detección de Rol para botones clínicos contextuales
-  const [userRole, setUserRole] = useState(() => {
-    try {
-      const auth = localStorage.getItem('cesfam_auth');
-      if (auth) {
-        const parsed = JSON.parse(auth);
-        if (parsed.role) return parsed.role;
-      }
-    } catch {
-      // ignore
-    }
-    return localStorage.getItem('userRole') || 'Secretaria';
-  });
-
-  const isClinico = userRole.toLowerCase().includes('matrona') || 
-                    userRole.toLowerCase().includes('medico') || 
-                    userRole.toLowerCase().includes('médico') ||
-                    userRole.toLowerCase().includes('profesional');
+  // Detección de Rol para botones clínicos contextuales: rol del usuario autenticado
+  // (AuthContext → /api/v1/me). Antes se leía de localStorage del login simulado.
+  const { isClinico } = useAuth();
 
   useEffect(() => {
     let isMounted = true;

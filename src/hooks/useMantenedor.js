@@ -31,12 +31,13 @@ export default function useMantenedor({
   aplicarFiltros,
 }) {
   const lista = useCrudList({ servicio, idField, camposBusqueda, filtrosIniciales, aplicarFiltros });
-  const { guardarItemLocal } = lista;
+  const { guardarItemLocal, quitarItemLocal } = lista;
   const { mostrarExito, mostrarError } = useToast();
 
   // null | { modo: 'crear' } | { modo: 'editar', registro }
   const [formulario, setFormulario] = useState(null);
   const [porDeshabilitar, setPorDeshabilitar] = useState(null);
+  const [porEliminar, setPorEliminar] = useState(null);
   const [procesandoId, setProcesandoId] = useState(null);
 
   const o = femenino ? 'a' : 'o';
@@ -46,6 +47,8 @@ export default function useMantenedor({
   const cerrarFormulario = useCallback(() => setFormulario(null), []);
   const pedirDeshabilitar = useCallback((registro) => setPorDeshabilitar(registro), []);
   const cancelarDeshabilitar = useCallback(() => setPorDeshabilitar(null), []);
+  const pedirEliminar = useCallback((registro) => setPorEliminar(registro), []);
+  const cancelarEliminar = useCallback(() => setPorEliminar(null), []);
 
   /** Crea o actualiza según el modo del formulario. Los errores los muestra EntityFormModal. */
   const guardar = async (datos) => {
@@ -73,6 +76,27 @@ export default function useMantenedor({
     }
   };
 
+  /**
+   * Eliminación física (sólo mantenedores cuyo servicio expone eliminar()).
+   * Si la API la rechaza (ej. profesional con citas), se muestra su mensaje y la fila queda.
+   * Retorna true si se eliminó (para refrescar datos relacionados).
+   */
+  const eliminar = async (registro) => {
+    setProcesandoId(registro[idField]);
+    try {
+      await servicio.eliminar(registro[idField]);
+      quitarItemLocal(registro[idField]);
+      mostrarExito(`${entidad} "${describir(registro)}" eliminad${o} definitivamente.`);
+      return true;
+    } catch (error) {
+      mostrarError(obtenerMensajeError(error, 'No fue posible eliminar el registro.'));
+      return false;
+    } finally {
+      setProcesandoId(null);
+      setPorEliminar(null);
+    }
+  };
+
   return {
     lista,
     formulario,
@@ -84,6 +108,10 @@ export default function useMantenedor({
     pedirDeshabilitar,
     cancelarDeshabilitar,
     cambiarEstado,
+    porEliminar,
+    pedirEliminar,
+    cancelarEliminar,
+    eliminar,
     procesandoId,
   };
 }

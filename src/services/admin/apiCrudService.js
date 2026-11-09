@@ -37,5 +37,10 @@ export function crearServicioApi(base, transformar = SIN_CAMBIOS) {
       const { data } = await apiClient.patch(`${base}/${id}/estado`, { activo });
       return transformar(data);
     },
+
+    /** Eliminación física (DELETE). Sólo la exponen los recursos que la permiten (usuarios, profesionales). */
+    async eliminar(id) {
+      await apiClient.delete(`${base}/${id}`);
+    },
   };
 }

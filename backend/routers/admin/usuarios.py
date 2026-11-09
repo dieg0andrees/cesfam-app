@@ -9,17 +9,21 @@ Orden de las operaciones y reversión si algo falla:
   - Crear:        Cognito → BD. Si la BD falla, se elimina la cuenta recién creada en Cognito.
   - Modificar:    BD (sin confirmar) → Cognito (nombre) → confirmar BD.
   - Hab./Deshab.: BD (sin confirmar) → Cognito → confirmar BD. Si la BD falla, se revierte Cognito.
+  - Eliminar:     BD (sin confirmar) → eliminar en Cognito → confirmar BD. Borrado físico:
+                  se desvincula el profesional/paciente (se conservan) y se borran sus plantillas.
 Cambiar el rol sólo toca la BD: los grupos de Cognito no se usan para autorizar.
 """
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session, joinedload
 
 from cognito_admin import CognitoAdmin, get_cognito_admin
 from database import get_db
 from dependencies import ROL_ADMINISTRADOR, get_current_user
+from models.admin_catalogos import PlantillaAnamnesis
 from models.catalogos import RolUsuario
+from models.paciente import Paciente
 from models.profesional import Profesional
 from models.usuario import UsuarioSistema
 from routers.admin.comun import validar_unico
@@ -74,6 +78,25 @@ def _profesional_disponible(db: Session, id_profesional: int, id_usuario_actual:
 
 def _es_rol_admin(rol: RolUsuario) -> bool:
     return rol.nombre.strip().casefold() == ROL_ADMINISTRADOR.casefold()
+
+
+def eliminar_cuenta(db: Session, usuario: UsuarioSistema, cognito: CognitoAdmin) -> None:
+    """
+    Borra físicamente una cuenta (BD + Cognito) SIN confirmar la transacción:
+    quien llama hace db.commit(). También lo usa el mantenedor de Profesionales.
+
+      - El profesional / paciente vinculado se conserva, sólo se desvincula.
+      - Sus plantillas de anamnesis personales se eliminan.
+      - En Cognito se elimina la cuenta (si no existe allí, se continúa).
+    Si Cognito falla, se lanza HTTPException y la BD no se confirma.
+    """
+    db.query(Profesional).filter(Profesional.id_usuario == usuario.id_usuario).update({"id_usuario": None})
+    db.query(Paciente).filter(Paciente.id_usuario == usuario.id_usuario).update({"id_usuario": None})
+    db.query(PlantillaAnamnesis).filter(PlantillaAnamnesis.id_usuario == usuario.id_usuario).delete()
+    email = usuario.email
+    db.delete(usuario)
+    db.flush()
+    cognito.eliminar(email)
 
 
 # ─── Endpoints ─────────────────────────────────────────────────────────────────
@@ -219,3 +242,27 @@ def cambiar_estado_usuario(
 
     db.expire_all()
     return _usuario_o_404(db, id_usuario)
+
+
+@router.delete(
+    "/{id_usuario}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Eliminar usuario en forma definitiva (BD y Cognito; el profesional vinculado se conserva)",
+)
+def eliminar_usuario(
+    id_usuario: int,
+    db: Session = Depends(get_db),
+    cognito: CognitoAdmin = Depends(get_cognito_admin),
+    current_user: UsuarioSistema = Depends(get_current_user),
+):
+    usuario = _usuario_o_404(db, id_usuario)
+    if usuario.id_usuario == current_user.id_usuario:
+        raise HTTPException(status.HTTP_409_CONFLICT, "No puede eliminar su propia cuenta.")
+
+    try:
+        eliminar_cuenta(db, usuario, cognito)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

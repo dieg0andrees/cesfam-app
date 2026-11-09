@@ -6,7 +6,6 @@ import { useAuth } from '../context/AuthContext';
 export default function Home() {
   const { user, isClinico, isSecretaria, switchRole } = useAuth();
   const [citasCount, setCitasCount] = useState(0);
-  const [nombreProfesional, setNombreProfesional] = useState('');
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState(null);
 
@@ -21,11 +20,6 @@ export default function Home() {
         const response = await apiClient.get('/citas/');
         const data = response.data || [];
         setCitasCount(data.length);
-
-        if (data.length > 0 && data[0]?.profesional) {
-          const prof = data[0].profesional;
-          setNombreProfesional(`${prof.nombres} ${prof.apellidos}`);
-        }
       } catch (err) {
         console.error('[Home] Error al cargar citas clínicas:', err);
         setError('No se pudieron obtener las citas desde el servidor.');
@@ -37,9 +31,9 @@ export default function Home() {
     cargarDatos();
   }, [isClinico]);
 
-  const displayName = isClinico
-    ? (nombreProfesional || user?.nombre || user?.name || 'Profesional')
-    : (user?.nombre || user?.name || 'Secretaría');
+  // Nombre del usuario autenticado (AuthContext: perfil de /api/v1/me o atributos de Cognito).
+  // Antes se tomaba del profesional de la primera cita del día, por eso siempre salía el mismo.
+  const displayName = user?.nombre || user?.name || (isClinico ? 'Profesional' : 'Secretaría');
 
   return (
     <div className="home-container">

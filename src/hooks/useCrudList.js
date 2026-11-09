@@ -76,6 +76,12 @@ export default function useCrudList({
     [idField]
   );
 
+  /** Quita un registro eliminado del listado (sin volver a consultar la API). */
+  const quitarItemLocal = useCallback(
+    (id) => setItems((actuales) => actuales.filter((i) => i[idField] !== id)),
+    [idField]
+  );
+
   // Cualquier cambio de búsqueda o filtro vuelve a la primera página.
   const setBusqueda = useCallback((valor) => {
     setBusquedaState(valor);
@@ -119,6 +125,7 @@ export default function useCrudList({
     errorCarga,
     recargar,
     guardarItemLocal,
+    quitarItemLocal,
     busqueda,
     setBusqueda,
     filtros,

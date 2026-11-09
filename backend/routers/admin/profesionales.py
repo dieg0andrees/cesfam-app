@@ -4,14 +4,23 @@ routers/admin/profesionales.py — Mantenedor de Profesionales de matronería (R
 El RUT se guarda como "12.345.678-5" y los duplicados se detectan sin importar
 el formato ("12345678-5" == "12.345.678-5"). Un profesional deshabilitado deja
 de aparecer en el agendamiento (GET /profesionales/), pero conserva su historial.
+
+Eliminación física (DELETE): sólo si NO tiene citas registradas, para no perder
+fichas clínicas (si tiene, se debe deshabilitar). Si tiene una cuenta de usuario
+vinculada, también se elimina esa cuenta (BD y Cognito).
 """
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
+from cognito_admin import CognitoAdmin, get_cognito_admin
 from database import get_db
+from dependencies import get_current_user
+from models.cita import Cita
 from models.especialidad import Especialidad
 from models.profesional import Profesional
+from models.usuario import UsuarioSistema
 from routers.admin.comun import guardar, obtener_o_404
+from routers.admin.usuarios import eliminar_cuenta
 from rut import limpiar_rut
 from schemas.admin import (
     CambioEstadoRequest,
@@ -81,3 +90,40 @@ def cambiar_estado_profesional(id_profesional: int, data: CambioEstadoRequest, d
     profesional = obtener_o_404(db, Profesional, id_profesional, ENTIDAD)
     profesional.activo = data.activo
     return guardar(db, profesional, _mensaje_duplicado(profesional.rut))
+
+
+@router.delete(
+    "/{id_profesional}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Eliminar profesional en forma definitiva (sólo sin citas; elimina también su cuenta)",
+)
+def eliminar_profesional(
+    id_profesional: int,
+    db: Session = Depends(get_db),
+    cognito: CognitoAdmin = Depends(get_cognito_admin),
+    current_user: UsuarioSistema = Depends(get_current_user),
+):
+    profesional = obtener_o_404(db, Profesional, id_profesional, ENTIDAD)
+
+    total_citas = db.query(Cita).filter(Cita.profesional_id == id_profesional).count()
+    if total_citas:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"No se puede eliminar a {profesional.nombres} {profesional.apellidos}: tiene {total_citas} "
+            "cita(s) registrada(s) y se perdería su historial clínico. Deshabilítelo en su lugar.",
+        )
+
+    if profesional.id_usuario == current_user.id_usuario:
+        raise HTTPException(status.HTTP_409_CONFLICT, "No puede eliminar el profesional vinculado a su propia cuenta.")
+
+    try:
+        cuenta = db.get(UsuarioSistema, profesional.id_usuario) if profesional.id_usuario else None
+        db.delete(profesional)
+        db.flush()
+        if cuenta is not None:
+            eliminar_cuenta(db, cuenta, cognito)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

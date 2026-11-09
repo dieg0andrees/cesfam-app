@@ -127,7 +127,7 @@ export default function ProfesionalesPage() {
     {
       clave: 'acciones',
       encabezado: 'Acciones',
-      ancho: '250px',
+      ancho: '340px',
       alineacion: 'center',
       render: (fila) => (
         <RowActions
@@ -137,6 +137,7 @@ export default function ProfesionalesPage() {
           onEditar={() => m.abrirEditar(fila)}
           onDeshabilitar={() => m.pedirDeshabilitar(fila)}
           onHabilitar={() => m.cambiarEstado(fila, true)}
+          onEliminar={() => m.pedirEliminar(fila)}
         />
       ),
     },
@@ -304,6 +305,24 @@ export default function ProfesionalesPage() {
           procesando={m.procesandoId === m.porDeshabilitar[ID_FIELD]}
           onConfirmar={() => m.cambiarEstado(m.porDeshabilitar, false)}
           onCancelar={m.cancelarDeshabilitar}
+        />
+      )}
+
+      {m.porEliminar && (
+        <ConfirmDialog
+          titulo="¿Eliminar profesional definitivamente?"
+          mensaje={
+            <>
+              Se eliminará a <strong>{nombreCompleto(m.porEliminar)}</strong> ({m.porEliminar.rut}) del sistema.
+              {m.porEliminar.id_usuario && ' También se eliminará su cuenta de usuario (ya no podrá iniciar sesión).'}{' '}
+              <strong>Esta acción no se puede deshacer.</strong> Si tiene citas registradas no se podrá eliminar, para no
+              perder su historial clínico: en ese caso, deshabilítelo.
+            </>
+          }
+          textoConfirmar="Eliminar definitivamente"
+          procesando={m.procesandoId === m.porEliminar[ID_FIELD]}
+          onConfirmar={() => m.eliminar(m.porEliminar)}
+          onCancelar={m.cancelarEliminar}
         />
       )}
     </>
