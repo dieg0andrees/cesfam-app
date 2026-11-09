@@ -11,6 +11,8 @@ Convención de cada mantenedor (ver comun.crear_router_mantenedor):
   PUT    /{recurso}/{id}         → modificar
   PATCH  /{recurso}/{id}/estado  → habilitar / deshabilitar  { "activo": bool }
 Excepciones: /parametros (registro único: GET y PUT) y /usuarios (sincroniza con Cognito).
+Las plantillas de anamnesis no están aquí: son personales de cada matrona
+(routers/plantillas_anamnesis.py, se administran desde la consulta clínica).
 """
 from fastapi import APIRouter, Depends
 
@@ -21,7 +23,6 @@ from routers.admin import (
     estados_cita,
     farmacos,
     parametros,
-    plantillas_anamnesis,
     profesionales,
     roles,
     tipos_examen,
@@ -42,7 +43,6 @@ for modulo in (
     farmacos,
     tipos_examen,
     box,
-    plantillas_anamnesis,
     parametros,
 ):
     router.include_router(modulo.router)

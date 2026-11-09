@@ -5,6 +5,7 @@ import {
   MapPin, ShieldCheck, CalendarCheck,
 } from 'lucide-react';
 import { apiClient } from '../../api/axiosConfig';
+import { fechaHoyLocal } from '../../utils/dateUtils';
 
 // Horarios de atención habituales para agendamiento rápido
 const BLOQUES_HORARIOS = [
@@ -35,7 +36,8 @@ export default function AgendamientoCita({
   const [cargandoProfesionales, setCargandoProfesionales] = useState(true);
 
   // Formulario de Cita
-  const hoyStr = new Date().toISOString().split('T')[0];
+  // Fecha local (no UTC): con toISOString() después de las ~21:00 en Chile ya era "mañana".
+  const hoyStr = fechaHoyLocal();
   const [form, setForm] = useState({
     fecha_cita: hoyStr,
     hora_cita: '09:00',

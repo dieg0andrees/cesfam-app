@@ -3,7 +3,6 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import {
   CalendarCheck,
   ChevronLeft,
-  ClipboardList,
   Clock,
   LogOut,
   DoorOpen,
@@ -42,7 +41,6 @@ const SECCIONES_MENU = [
       { ruta: 'farmacos', etiqueta: 'Fármacos', Icono: Pill },
       { ruta: 'tipos-examen', etiqueta: 'Tipos de examen', Icono: FlaskConical },
       { ruta: 'box', etiqueta: 'Box de atención', Icono: DoorOpen },
-      { ruta: 'plantillas-anamnesis', etiqueta: 'Plantillas de anamnesis', Icono: ClipboardList },
     ],
   },
   {

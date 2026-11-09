@@ -303,42 +303,6 @@ class BoxAdminResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-# ── Plantillas de anamnesis ───────────────────────────────────────────────────
-
-class PlantillaAdminBase(BaseModel):
-    nombre:        Nombre50
-    tipo_atencion: Literal[
-        "control_prenatal", "control_puerperio", "control_ginecologico", "regulacion_fertilidad", "otro",
-    ]
-    # Sin strip_whitespace interno: se conservan los saltos de línea del texto.
-    contenido:     Annotated[str, StringConstraints(min_length=1, max_length=5000)]
-
-    @field_validator("contenido")
-    @classmethod
-    def _sin_espacios_extremos(cls, valor: str) -> str:
-        valor = valor.strip()
-        if not valor:
-            raise ValueError("El contenido es obligatorio.")
-        return valor
-
-
-class PlantillaAdminCreate(PlantillaAdminBase):
-    activo: bool = True
-
-
-class PlantillaAdminUpdate(PlantillaAdminBase):
-    """El estado activo/inactivo se cambia sólo con PATCH /{id}/estado."""
-
-
-class PlantillaAdminResponse(BaseModel):
-    id_plantilla:  int
-    nombre:        str
-    tipo_atencion: str
-    contenido:     str
-    activo:        bool
-    model_config = ConfigDict(from_attributes=True)
-
-
 # ── Parámetros del CESFAM (registro único) ────────────────────────────────────
 
 HoraHHMM = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]

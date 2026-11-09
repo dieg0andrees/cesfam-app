@@ -15,7 +15,6 @@ import RolesPage from './pages/admin/RolesPage';
 import TiposExamenPage from './pages/admin/TiposExamenPage';
 import BoxPage from './pages/admin/BoxPage';
 import FarmacosPage from './pages/admin/FarmacosPage';
-import PlantillasAnamnesisPage from './pages/admin/PlantillasAnamnesisPage';
 import ProfesionalesPage from './pages/admin/ProfesionalesPage';
 import EspecialidadesPage from './pages/admin/EspecialidadesPage';
 import ParametrosCesfamPage from './pages/admin/ParametrosCesfamPage';
@@ -182,7 +181,6 @@ function App() {
             <Route path="farmacos" element={<FarmacosPage />} />
             <Route path="tipos-examen" element={<TiposExamenPage />} />
             <Route path="box" element={<BoxPage />} />
-            <Route path="plantillas-anamnesis" element={<PlantillasAnamnesisPage />} />
             <Route path="profesionales" element={<ProfesionalesPage />} />
             <Route path="especialidades" element={<EspecialidadesPage />} />
             <Route path="parametros" element={<ParametrosCesfamPage />} />

@@ -21,6 +21,9 @@ class FarmacoCreate(FarmacoBase):
 
 class FarmacoResponse(FarmacoBase):
     id_farmaco: int
+    # Campos del mantenedor de Fármacos (portal admin), para mostrarlos al recetar.
+    presentacion: str | None = None
+    via:          str | None = None
     model_config = ConfigDict(from_attributes=True)
 
 

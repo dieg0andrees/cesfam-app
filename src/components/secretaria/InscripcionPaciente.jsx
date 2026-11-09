@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { apiClient } from '../../api/axiosConfig';
 import { validarRut, formatearRut, validarEmail, validarRequerido } from '../../utils/validators';
+import { fechaHoyLocal } from '../../utils/dateUtils';
 
 const FORM_INICIAL = {
   rut: '',
@@ -348,7 +349,7 @@ export default function InscripcionPaciente({ onPacienteCreado, onAgendarCita, o
                   name="fecha_nacimiento"
                   value={form.fecha_nacimiento}
                   onChange={handleChange}
-                  max={new Date().toISOString().split('T')[0]}
+                  max={fechaHoyLocal()}
                   className={`w-full pl-12 pr-4 py-3 bg-slate-50 border rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-[#00a0df] outline-none transition-all ${
                     errors.fecha_nacimiento
                       ? 'border-rose-400 text-rose-900 bg-rose-50/30'

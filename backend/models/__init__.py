@@ -41,6 +41,9 @@ from models.usuario import UsuarioSistema
 # ── 6. Mantenedores del portal de administración ──────────────────────────────
 from models.admin_catalogos import TipoExamen, BoxAtencion, PlantillaAnamnesis, ParametrosCesfam
 
+# ── 7. Órdenes de exámenes de la consulta clínica ─────────────────────────────
+from models.orden_examen import OrdenExamen, OrdenExamenDetalle
+
 
 __all__ = [
     "Base",
@@ -57,4 +60,6 @@ __all__ = [
     "UsuarioSistema",
     # Mantenedores de administración
     "TipoExamen", "BoxAtencion", "PlantillaAnamnesis", "ParametrosCesfam",
+    # Órdenes de exámenes
+    "OrdenExamen", "OrdenExamenDetalle",
 ]

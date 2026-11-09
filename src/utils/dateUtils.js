@@ -3,6 +3,21 @@
  */
 
 /**
+ * Fecha de hoy en la zona horaria LOCAL, con formato "YYYY-MM-DD" (para <input type="date">).
+ *
+ * No usar new Date().toISOString(): entrega la fecha en UTC, y en Chile (UTC-3/UTC-4)
+ * desde las 20:00-21:00 ya corresponde al día siguiente.
+ *
+ * @returns {string} Ej: "2026-11-08"
+ */
+export function fechaHoyLocal() {
+  const hoy = new Date();
+  const mes = String(hoy.getMonth() + 1).padStart(2, '0');
+  const dia = String(hoy.getDate()).padStart(2, '0');
+  return `${hoy.getFullYear()}-${mes}-${dia}`;
+}
+
+/**
  * Calcula la edad exacta de un paciente.
  * Si el paciente tiene menos de 1 año (0 años cronológicos), calcula y retorna meses y días.
  * Si tiene exactamente 0 meses, retorna los días transcurridos.

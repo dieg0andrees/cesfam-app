@@ -2,10 +2,11 @@
 models/admin_catalogos.py — Tablas nuevas de los mantenedores del portal de administración.
 
 create_all() las genera al iniciar la API (o al ejecutar la migración 002),
-sin afectar las tablas existentes. Todas usan baja lógica (`activo`), salvo
-ParametrosCesfam, que es un registro único de configuración.
+sin afectar las tablas existentes. TipoExamen y BoxAtencion usan baja lógica
+(`activo`); ParametrosCesfam es un registro único de configuración, y
+PlantillaAnamnesis pertenece a cada matrona (se elimina en forma definitiva).
 """
-from sqlalchemy import Boolean, Column, Integer, String, Text, true
+from sqlalchemy import Boolean, Column, ForeignKey, Integer, String, Text, true
 
 from database import Base
 
@@ -33,14 +34,19 @@ class BoxAtencion(Base):
 
 
 class PlantillaAnamnesis(Base):
-    """Textos base para registrar la anamnesis según el tipo de atención (R11)."""
+    """
+    Plantillas PERSONALES de anamnesis (R11): cada matrona crea, edita y elimina
+    las suyas desde la consulta clínica (routers/plantillas_anamnesis.py).
+    El nombre es único por matrona, no en todo el sistema. Se eliminan en forma
+    definitiva: las anamnesis ya registradas guardan el texto, no la plantilla.
+    """
     __tablename__ = "plantilla_anamnesis"
 
     id_plantilla  = Column(Integer, primary_key=True, index=True)
-    nombre        = Column(String(50), unique=True, nullable=False)
-    tipo_atencion = Column(String(30), nullable=False)   # control_prenatal | control_puerperio | ...
+    id_usuario    = Column(Integer, ForeignKey("usuario_sistema.id_usuario"), nullable=True, index=True)
+    nombre        = Column(String(50), nullable=False)
+    tipo_atencion = Column(String(30), nullable=True)
     contenido     = Column(Text, nullable=False)
-    activo        = Column(Boolean, nullable=False, default=True, server_default=true())
 
 
 class ParametrosCesfam(Base):

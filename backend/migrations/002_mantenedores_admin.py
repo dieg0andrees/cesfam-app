@@ -17,7 +17,9 @@ Cambios:
   6. farmaco: codigo_interno, codigo_minsal, categoria, via, presentacion
      (las columnas anteriores se conservan, para no afectar las recetas).
   7. Tablas nuevas (create_all): tipo_examen, box_atencion,
-     plantilla_anamnesis, parametros_cesfam.
+     plantilla_anamnesis, parametros_cesfam, orden_examen, orden_examen_detalle.
+  8. plantilla_anamnesis pasa a ser personal de cada matrona: se reconstruye con
+     id_usuario y sin UNIQUE global en nombre (las filas existentes se conservan).
 
 Características:
   - Idempotente: sólo agrega las columnas que faltan y sólo completa valores NULL.
@@ -149,6 +151,32 @@ def _normalizar_rut_profesional(conn) -> None:
         _log(f"profesional: formato de RUT normalizado en {cambiados} registro(s)")
 
 
+def _plantillas_a_personales(conn) -> None:
+    """
+    Reconstruye plantilla_anamnesis con el esquema actual del modelo (id_usuario,
+    nombre sin UNIQUE global). Se hace copiando las filas, porque SQLite no permite
+    quitar una restricción UNIQUE con ALTER TABLE.
+    """
+    columnas = {c["name"] for c in inspect(conn).get_columns("plantilla_anamnesis")}
+    if "id_usuario" in columnas:
+        return
+
+    filas = conn.execute(
+        text("SELECT id_plantilla, nombre, tipo_atencion, contenido FROM plantilla_anamnesis")
+    ).mappings().all()
+    conn.execute(text("DROP TABLE plantilla_anamnesis"))
+    models.PlantillaAnamnesis.__table__.create(conn)
+    for fila in filas:
+        conn.execute(
+            text(
+                "INSERT INTO plantilla_anamnesis (id_plantilla, nombre, tipo_atencion, contenido) "
+                "VALUES (:id_plantilla, :nombre, :tipo_atencion, :contenido)"
+            ),
+            dict(fila),
+        )
+    _log(f"plantilla_anamnesis reconstruida como plantillas personales ({len(filas)} fila(s) conservada(s))")
+
+
 def main() -> None:
     with engine.connect() as conn:
         faltantes = _columnas_faltantes(conn)
@@ -176,6 +204,8 @@ def main() -> None:
             _backfill_usuario_sistema(conn)
         if "profesional" in tablas:
             _normalizar_rut_profesional(conn)
+        if "plantilla_anamnesis" in tablas:
+            _plantillas_a_personales(conn)
 
     # Tablas nuevas de los mantenedores (no modifica las existentes).
     antes = set(inspect(engine).get_table_names())

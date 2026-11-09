@@ -21,6 +21,8 @@ from routers import catalogos
 from routers import recetas
 from routers import auth
 from routers import admin
+from routers import examenes
+from routers import plantillas_anamnesis
 
 # ── Importación de modelos (necesario para que Base.metadata los registre) ────
 # Orden: catálogos → entidades base → transaccionales → usuario
@@ -33,6 +35,7 @@ import models.atencion_clinica
 import models.receta           # Farmaco, Receta, RecetaDetalle
 import models.usuario          # UsuarioSistema
 import models.admin_catalogos  # TipoExamen, BoxAtencion, PlantillaAnamnesis, ParametrosCesfam
+import models.orden_examen     # OrdenExamen, OrdenExamenDetalle
 
 
 @asynccontextmanager
@@ -82,6 +85,8 @@ app.include_router(catalogos.router)
 app.include_router(recetas.router)
 app.include_router(auth.router)
 app.include_router(admin.router)
+app.include_router(examenes.router)
+app.include_router(plantillas_anamnesis.router)
 
 
 # ── Healthcheck ───────────────────────────────────────────────────────────────

@@ -2,14 +2,18 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { apiClient } from '../api/axiosConfig';
 import { calcularEdad } from '../utils/dateUtils';
-
-const PLANTILLAS_ANAMNESIS = {
-  ingreso_maternal: "Gestante acude a control.\n- Antecedentes Mórbidos: \n- Antecedentes Quirúrgicos: \n- Hábitos: \n- Alergias: \n- Fármacos: ",
-  control_ginecologico: "Paciente acude a control ginecológico.\n- FUR: \n- MAC actual: \n- PAP: \n- Mamografía: "
-};
+import SelectorFarmacos from '../components/consulta/SelectorFarmacos';
+import PlantillasAnamnesis from '../components/consulta/PlantillasAnamnesis';
 
 // ID del catálogo estado_cita para "Atendida" en la BD
 const ESTADO_ID_ATENDIDA = 4;
+
+// Categorías del catálogo de tipos de examen (mismas claves que el mantenedor del portal admin)
+const CATEGORIAS_EXAMEN = [
+  { valor: 'laboratorio', etiqueta: 'Laboratorio' },
+  { valor: 'imagenologia', etiqueta: 'Imagenología' },
+  { valor: 'otro', etiqueta: 'Otros' },
+];
 
 export default function ConsultaClinica(props) {
   // Extracción del id_cita desde la URL (o props)
@@ -53,7 +57,12 @@ export default function ConsultaClinica(props) {
   // Pestaña 4: Diagnóstico y Planificación
   const [diagnostico, setDiagnostico] = useState('');
   const [planTratamiento, setPlanTratamiento] = useState('');
+  // Receta: fármacos elegidos del catálogo + texto opcional para medicamentos fuera del catálogo
+  const [farmacosRecetados, setFarmacosRecetados] = useState([]);
   const [recetaMedica, setRecetaMedica] = useState('');
+  const [catalogoFarmacos, setCatalogoFarmacos] = useState([]);
+  const [cargandoCatalogo, setCargandoCatalogo] = useState(true);
+  const [errorCatalogo, setErrorCatalogo] = useState('');
   const [ordenesExamen, setOrdenesExamen] = useState('');
   const [derivaciones, setDerivaciones] = useState('');
 
@@ -62,15 +71,13 @@ export default function ConsultaClinica(props) {
 
   // Modal de Exámenes de Laboratorio
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [selectedExams, setSelectedExams] = useState({
-    hemograma: false,
-    vdrl: false,
-    vih: false,
-    urocultivo: false,
-    glicemia: false,
-    ptgo: false,
-    coombs: false
-  });
+  // Exámenes del catálogo (GET /examenes/tipos/, administrado desde el mantenedor de Tipos de examen)
+  const [catalogoExamenes, setCatalogoExamenes] = useState([]);
+  const [cargandoExamenes, setCargandoExamenes] = useState(true);
+  const [errorExamenes, setErrorExamenes] = useState('');
+  const [busquedaExamen, setBusquedaExamen] = useState('');
+  const [selectedExams, setSelectedExams] = useState([]); // ids marcados en el modal
+  const [examenesConfirmados, setExamenesConfirmados] = useState([]); // tipos confirmados (se guardan en la orden)
   const [requestedExamsSummary, setRequestedExamsSummary] = useState('');
 
   // Mensaje flotante Toast
@@ -167,6 +174,50 @@ export default function ConsultaClinica(props) {
     };
   }, [idCitaActual]);
 
+  // ── Catálogo de fármacos activos para la receta (GET /recetas/farmacos/) ──
+  useEffect(() => {
+    let isMounted = true;
+    apiClient
+      .get('/recetas/farmacos/')
+      .then((response) => {
+        if (isMounted) setCatalogoFarmacos(response.data);
+      })
+      .catch((err) => {
+        console.error('[ConsultaClinica] Error al cargar el catálogo de fármacos:', err);
+        if (isMounted) {
+          setErrorCatalogo('No se pudo cargar el catálogo de fármacos. Puede registrar los medicamentos en "Otros medicamentos".');
+        }
+      })
+      .finally(() => {
+        if (isMounted) setCargandoCatalogo(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // ── Catálogo de tipos de examen activos (GET /examenes/tipos/) ──
+  useEffect(() => {
+    let isMounted = true;
+    apiClient
+      .get('/examenes/tipos/')
+      .then((response) => {
+        if (isMounted) setCatalogoExamenes(response.data);
+      })
+      .catch((err) => {
+        console.error('[ConsultaClinica] Error al cargar el catálogo de exámenes:', err);
+        if (isMounted) {
+          setErrorExamenes('No se pudo cargar el catálogo de exámenes. Puede indicarlos en "Otros exámenes / indicaciones".');
+        }
+      })
+      .finally(() => {
+        if (isMounted) setCargandoExamenes(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   // Datos del paciente real extraídos de la cita
   const paciente = cita?.paciente;
   const nombrePaciente = paciente
@@ -187,6 +238,15 @@ export default function ConsultaClinica(props) {
 
     if (!diagnostico.trim()) {
       alert('Por favor, ingrese un Diagnóstico o evolución clínica antes de finalizar la atención.');
+      setActiveTab('plan');
+      return;
+    }
+
+    const recetaIncompleta = farmacosRecetados.find(
+      (f) => !f.dosis.trim() || !f.frecuencia.trim() || !f.duracion.trim()
+    );
+    if (recetaIncompleta) {
+      alert(`Complete la dosis, frecuencia y duración de "${recetaIncompleta.nombre}" en la receta antes de finalizar la atención.`);
       setActiveTab('plan');
       return;
     }
@@ -220,9 +280,21 @@ export default function ConsultaClinica(props) {
       anamnesisConsolidada += `\n\n[EXAMEN FÍSICO]\n${resumenExamenFisico}`;
     }
 
+    // Texto de la receta: fármacos del catálogo + otros medicamentos escritos a mano.
+    // Se sigue guardando en receta_medica (lo muestran el historial y la impresión).
+    const lineasReceta = farmacosRecetados.map((f) => {
+      const presentacion = f.presentacion ? ` (${f.presentacion})` : '';
+      const indicaciones = f.instrucciones.trim() ? `. ${f.instrucciones.trim()}` : '';
+      return `- ${f.nombre}${presentacion}: ${f.dosis.trim()}, ${f.frecuencia.trim()}, por ${f.duracion.trim()}${indicaciones}`;
+    });
+    if (recetaMedica.trim()) {
+      lineasReceta.push(`- Otros: ${recetaMedica.trim()}`);
+    }
+    const textoReceta = lineasReceta.join('\n');
+
     // Consolidación de Recetas e Indicaciones de Tratamiento
     const recetaConsolidada = [
-      recetaMedica ? `Prescripción: ${recetaMedica}` : null,
+      textoReceta ? `Prescripción:\n${textoReceta}` : null,
       planTratamiento ? `Indicaciones: ${planTratamiento}` : null,
     ].filter(Boolean).join('\n') || null;
 
@@ -248,13 +320,50 @@ export default function ConsultaClinica(props) {
       const postResponse = await apiClient.post('/atenciones/', payload);
 
       if (postResponse.status === 200 || postResponse.status === 201) {
+        // 1b. Receta estructurada por fármaco vía POST /recetas/ (para reportes).
+        // Si falla no se interrumpe el flujo: la receta ya quedó en el texto de la atención.
+        let avisoReceta = '';
+        if (farmacosRecetados.length > 0) {
+          try {
+            await apiClient.post('/recetas/', {
+              id_atencion: postResponse.data.id_atencion,
+              observaciones: recetaMedica.trim() || null,
+              detalles: farmacosRecetados.map((f) => ({
+                id_farmaco: f.id_farmaco,
+                dosis: f.dosis.trim(),
+                frecuencia: f.frecuencia.trim(),
+                duracion: f.duracion.trim(),
+                instrucciones: f.instrucciones.trim() || null,
+              })),
+            });
+          } catch (errReceta) {
+            console.error('[ConsultaClinica] Error al registrar la receta estructurada:', errReceta);
+            avisoReceta = ' La receta quedó en el texto de la atención, pero no se pudo registrar por fármaco.';
+          }
+        }
+
+        // 1c. Orden de exámenes por tipo vía POST /examenes/ordenes/ (para reportes).
+        // Igual que la receta: si falla, las órdenes ya quedaron en el texto de la atención.
+        if (examenesConfirmados.length > 0) {
+          try {
+            await apiClient.post('/examenes/ordenes/', {
+              id_atencion: postResponse.data.id_atencion,
+              observaciones: ordenesExamen.trim() || null,
+              detalles: examenesConfirmados.map((t) => ({ id_tipo_examen: t.id_tipo_examen })),
+            });
+          } catch (errOrden) {
+            console.error('[ConsultaClinica] Error al registrar la orden de exámenes:', errOrden);
+            avisoReceta += ' Los exámenes quedaron en el texto de la atención, pero no se pudieron registrar por tipo.';
+          }
+        }
+
         // 2. Cambiar el estado de la cita a "Atendida" (ID 4) vía PATCH /citas/{id_cita}/estado
         await apiClient.patch(`/citas/${idCitaActual}/estado`, {
           nuevo_estado_id: ESTADO_ID_ATENDIDA,
         });
 
         setEstadoEnvio('exito');
-        triggerToast('✅ Atención clínica guardada y cita actualizada a "Atendida".');
+        triggerToast(`✅ Atención clínica guardada y cita actualizada a "Atendida".${avisoReceta}`);
 
         // Sincronizar almacenamiento local si existe
         try {
@@ -288,36 +397,46 @@ export default function ConsultaClinica(props) {
 
   // Modal: Confirmación de Exámenes
   const handleConfirmExams = () => {
-    const list = [];
-    if (selectedExams.hemograma) list.push('Hemograma');
-    if (selectedExams.vdrl) list.push('VDRL / RPR');
-    if (selectedExams.vih) list.push('Tamizaje VIH');
-    if (selectedExams.urocultivo) list.push('Urocultivo');
-    if (selectedExams.glicemia) list.push('Glicemia en ayunas');
-    if (selectedExams.ptgo) list.push('PTGO');
-    if (selectedExams.coombs) list.push('Grupo/Coombs');
+    const confirmados = catalogoExamenes.filter((t) => selectedExams.includes(t.id_tipo_examen));
+    const list = confirmados.map((t) => t.nombre);
+    setExamenesConfirmados(confirmados);
 
     if (list.length === 0) {
       setRequestedExamsSummary('');
     } else {
       setRequestedExamsSummary(`Solicitados: ${list.join(', ')}.`);
-      triggerToast(`📋 Solicitud de laboratorios cargada: ${list.length} examen(es)`);
+      triggerToast(`📋 Solicitud de exámenes cargada: ${list.length} examen(es)`);
     }
     setIsModalOpen(false);
   };
 
-  const handleSelectAllExams = () => {
-    const allSelected = Object.values(selectedExams).every(val => val === true);
-    setSelectedExams({
-      hemograma: !allSelected,
-      vdrl: !allSelected,
-      vih: !allSelected,
-      urocultivo: !allSelected,
-      glicemia: !allSelected,
-      ptgo: !allSelected,
-      coombs: !allSelected
-    });
+  const toggleExam = (idTipoExamen) => {
+    setSelectedExams((actuales) =>
+      actuales.includes(idTipoExamen)
+        ? actuales.filter((id) => id !== idTipoExamen)
+        : [...actuales, idTipoExamen]
+    );
   };
+
+  const handleSelectAllExams = () => {
+    const todos = catalogoExamenes.map((t) => t.id_tipo_examen);
+    const allSelected = todos.length > 0 && todos.every((id) => selectedExams.includes(id));
+    setSelectedExams(allSelected ? [] : todos);
+  };
+
+  // Catálogo filtrado por el buscador del modal y agrupado por categoría
+  const normalizarTexto = (texto) =>
+    String(texto ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase();
+  const terminoExamen = normalizarTexto(busquedaExamen.trim());
+  const examenesFiltrados = catalogoExamenes.filter(
+    (t) =>
+      !terminoExamen ||
+      normalizarTexto(t.nombre).includes(terminoExamen) ||
+      normalizarTexto(t.descripcion).includes(terminoExamen)
+  );
+  const gruposExamenes = CATEGORIAS_EXAMEN
+    .map((cat) => ({ ...cat, examenes: examenesFiltrados.filter((t) => t.categoria === cat.valor) }))
+    .filter((grupo) => grupo.examenes.length > 0);
 
   // Pantalla de carga mientras se obtienen los datos de la cita
   if (cargandoCita) {
@@ -440,21 +559,11 @@ export default function ConsultaClinica(props) {
               <div className="form-group" style={{ width: '100%' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
                   <label className="form-label" htmlFor="anamnesis-actual" style={{ margin: 0 }}>Anamnesis e Historial Clínico</label>
-                  <select 
-                    className="form-input" 
-                    style={{ width: 'auto', padding: '0.35rem 0.75rem', fontSize: '0.85rem' }}
-                    defaultValue=""
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val && PLANTILLAS_ANAMNESIS[val]) {
-                        setAnamnesisActual(PLANTILLAS_ANAMNESIS[val]);
-                      }
-                    }}
-                  >
-                    <option value="">Seleccionar plantilla rápida...</option>
-                    <option value="ingreso_maternal">Ingreso Maternal / Control Prenatal</option>
-                    <option value="control_ginecologico">Control Ginecológico</option>
-                  </select>
+                  <PlantillasAnamnesis
+                    texto={anamnesisActual}
+                    onAplicar={setAnamnesisActual}
+                    onAviso={triggerToast}
+                  />
                 </div>
                 <textarea 
                   id="anamnesis-actual"
@@ -665,31 +774,42 @@ export default function ConsultaClinica(props) {
                   id="plan-tto"
                   className="form-input" 
                   rows="4" 
-                  placeholder="Indicar recetas de fármacos (Ácido Fólico, Fierro), citación a próximo control clínico y recomendaciones higiénico-dietéticas..."
+                  placeholder="Citación a próximo control clínico, recomendaciones higiénico-dietéticas y signos de alarma..."
                   value={planTratamiento}
                   onChange={(e) => setPlanTratamiento(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label className="form-label" htmlFor="receta-medica">Receta Médica</label>
-                <textarea 
+                <label className="form-label" htmlFor="receta-buscar-farmaco">Receta Médica</label>
+                <SelectorFarmacos
+                  catalogo={catalogoFarmacos}
+                  cargando={cargandoCatalogo}
+                  error={errorCatalogo}
+                  recetados={farmacosRecetados}
+                  onChange={setFarmacosRecetados}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" htmlFor="receta-medica">Otros medicamentos (fuera del catálogo, opcional)</label>
+                <textarea
                   id="receta-medica"
-                  className="form-input" 
-                  rows="3" 
-                  placeholder="Detalle de medicamentos prescritos, posología y frecuencia de administración..."
+                  className="form-input"
+                  rows="2"
+                  placeholder="Sólo para medicamentos que no estén en el catálogo: nombre, posología y frecuencia..."
                   value={recetaMedica}
                   onChange={(e) => setRecetaMedica(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label className="form-label" htmlFor="ordenes-examen">Órdenes de Exámenes</label>
-                <textarea 
+                <label className="form-label" htmlFor="ordenes-examen">Otros exámenes / indicaciones (opcional)</label>
+                <textarea
                   id="ordenes-examen"
-                  className="form-input" 
-                  rows="3" 
-                  placeholder="Instrucciones u órdenes específicas para exámenes adicionales o ecografías..."
+                  className="form-input"
+                  rows="3"
+                  placeholder="Exámenes fuera del catálogo o indicaciones para los solicitados (Ej: ecografía con énfasis en placenta)..."
                   value={ordenesExamen}
                   onChange={(e) => setOrdenesExamen(e.target.value)}
                 />
@@ -710,9 +830,9 @@ export default function ConsultaClinica(props) {
               <div className="form-group" style={{ backgroundColor: '#f8fafc', padding: '1.25rem', borderRadius: 'var(--radius-md)', border: '1px solid var(--border)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
                   <div>
-                    <h3 style={{ fontSize: '0.95rem', fontWeight: '700', marginBottom: '0.2rem' }}>Exámenes de Laboratorio Médicos</h3>
+                    <h3 style={{ fontSize: '0.95rem', fontWeight: '700', marginBottom: '0.2rem' }}>Exámenes Solicitados</h3>
                     <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                      {requestedExamsSummary || 'No se han seleccionado exámenes de laboratorio para esta consulta.'}
+                      {requestedExamsSummary || 'No se han seleccionado exámenes para esta consulta.'}
                     </p>
                   </div>
                   <button 
@@ -787,95 +907,58 @@ export default function ConsultaClinica(props) {
         <div className="modal-overlay" onClick={() => setIsModalOpen(false)}>
           <div className="modal-container" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3 className="modal-title">Solicitud de Exámenes de Laboratorio Obstétrico</h3>
+              <h3 className="modal-title">Solicitud de Exámenes</h3>
               <button className="btn-modal-close" onClick={() => setIsModalOpen(false)}>&times;</button>
             </div>
-            <div className="modal-body">
-              <div className="lab-exam-grid">
-                <label className="lab-exam-item">
-                  <input 
-                    type="checkbox" 
-                    checked={selectedExams.hemograma}
-                    onChange={() => setSelectedExams({ ...selectedExams, hemograma: !selectedExams.hemograma })}
-                  />
-                  <div>
-                    <strong style={{ display: 'block', fontSize: '0.9rem' }}>Hemograma Completo</strong>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Control de anemia e infecciones hematológicas</span>
-                  </div>
-                </label>
-                
-                <label className="lab-exam-item">
-                  <input 
-                    type="checkbox" 
-                    checked={selectedExams.vdrl}
-                    onChange={() => setSelectedExams({ ...selectedExams, vdrl: !selectedExams.vdrl })}
-                  />
-                  <div>
-                    <strong style={{ display: 'block', fontSize: '0.9rem' }}>VDRL / RPR (Sífilis)</strong>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Descarte de sífilis congénita prenatal</span>
-                  </div>
-                </label>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+              <input
+                type="search"
+                className="form-input"
+                placeholder="Buscar examen (Ej: hemograma, ecografía)..."
+                value={busquedaExamen}
+                onChange={(e) => setBusquedaExamen(e.target.value)}
+                disabled={cargandoExamenes || Boolean(errorExamenes)}
+                aria-label="Buscar examen"
+              />
 
-                <label className="lab-exam-item">
-                  <input 
-                    type="checkbox" 
-                    checked={selectedExams.vih}
-                    onChange={() => setSelectedExams({ ...selectedExams, vih: !selectedExams.vih })}
-                  />
-                  <div>
-                    <strong style={{ display: 'block', fontSize: '0.9rem' }}>Tamizaje de VIH (ELISA)</strong>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Obligatorio por ley en el primer control</span>
-                  </div>
-                </label>
+              {cargandoExamenes && (
+                <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: 0 }}>Cargando catálogo de exámenes...</p>
+              )}
+              {errorExamenes && (
+                <p style={{ fontSize: '0.85rem', color: '#b91c1c', margin: 0 }}>{errorExamenes}</p>
+              )}
+              {!cargandoExamenes && !errorExamenes && gruposExamenes.length === 0 && (
+                <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', margin: 0 }}>
+                  {catalogoExamenes.length === 0
+                    ? 'El catálogo de exámenes está vacío. Pida al administrador que agregue los tipos de examen.'
+                    : 'Ningún examen coincide con la búsqueda.'}
+                </p>
+              )}
 
-                <label className="lab-exam-item">
-                  <input 
-                    type="checkbox" 
-                    checked={selectedExams.urocultivo}
-                    onChange={() => setSelectedExams({ ...selectedExams, urocultivo: !selectedExams.urocultivo })}
-                  />
-                  <div>
-                    <strong style={{ display: 'block', fontSize: '0.9rem' }}>Urocultivo + Orina Completa</strong>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Detección de bacteriuria asintomática prenatal</span>
+              {gruposExamenes.map((grupo) => (
+                <div key={grupo.valor}>
+                  <h4 style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', margin: '0 0 0.5rem' }}>
+                    {grupo.etiqueta}
+                  </h4>
+                  <div className="lab-exam-grid">
+                    {grupo.examenes.map((examen) => (
+                      <label className="lab-exam-item" key={examen.id_tipo_examen}>
+                        <input
+                          type="checkbox"
+                          checked={selectedExams.includes(examen.id_tipo_examen)}
+                          onChange={() => toggleExam(examen.id_tipo_examen)}
+                        />
+                        <div>
+                          <strong style={{ display: 'block', fontSize: '0.9rem' }}>{examen.nombre}</strong>
+                          {examen.descripcion && (
+                            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{examen.descripcion}</span>
+                          )}
+                        </div>
+                      </label>
+                    ))}
                   </div>
-                </label>
-
-                <label className="lab-exam-item">
-                  <input 
-                    type="checkbox" 
-                    checked={selectedExams.glicemia}
-                    onChange={() => setSelectedExams({ ...selectedExams, glicemia: !selectedExams.glicemia })}
-                  />
-                  <div>
-                    <strong style={{ display: 'block', fontSize: '0.9rem' }}>Glicemia en Ayunas</strong>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Control metabólico inicial</span>
-                  </div>
-                </label>
-
-                <label className="lab-exam-item">
-                  <input 
-                    type="checkbox" 
-                    checked={selectedExams.ptgo}
-                    onChange={() => setSelectedExams({ ...selectedExams, ptgo: !selectedExams.ptgo })}
-                  />
-                  <div>
-                    <strong style={{ display: 'block', fontSize: '0.9rem' }}>PTGO (Test Tolerancia Glucosa)</strong>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Tamizaje de diabetes gestacional (24-28 semanas)</span>
-                  </div>
-                </label>
-
-                <label className="lab-exam-item">
-                  <input 
-                    type="checkbox" 
-                    checked={selectedExams.coombs}
-                    onChange={() => setSelectedExams({ ...selectedExams, coombs: !selectedExams.coombs })}
-                  />
-                  <div>
-                    <strong style={{ display: 'block', fontSize: '0.9rem' }}>Grupo Sanguíneo Rh y Test de Coombs</strong>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Evaluación de incompatibilidad de grupo</span>
-                  </div>
-                </label>
-              </div>
+                </div>
+              ))}
             </div>
             <div className="modal-footer">
               <button 
