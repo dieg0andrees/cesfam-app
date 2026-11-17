@@ -1,10 +1,17 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from database import get_db
 from dependencies import ROLES_CLINICOS, require_roles
 from models.atencion_clinica import AtencionClinica
+from models.admin_catalogos import TipoExamen
 from models.cita import Cita
-from schemas.atencion import AtencionCreate, AtencionResponse
+from models.derivacion import Derivacion, DestinoDerivacion
+from models.orden_examen import OrdenExamen, OrdenExamenDetalle
+from models.receta import Farmaco, Receta, RecetaDetalle
+from schemas.atencion import AtencionCompletaCreate, AtencionCreate, AtencionResponse
+
+ESTADO_ATENDIDA = 4  # catálogo estado_cita (routers/citas.py)
 
 # RBAC: contenido clínico (motivo, anamnesis, diagnóstico) → sólo rol clínico.
 router = APIRouter(
@@ -52,6 +59,111 @@ def crear_atencion(atencion: AtencionCreate, db: Session = Depends(get_db)) -> A
     db.refresh(nueva_atencion)
     
     return nueva_atencion
+
+@router.post("/completa", response_model=AtencionResponse, status_code=status.HTTP_201_CREATED)
+def crear_atencion_completa(
+    data: AtencionCompletaCreate,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> AtencionClinica:
+    """
+    Registra la atención, la receta, la orden de exámenes, las derivaciones y el
+    estado "Atendida" en UNA sola transacción (todo o nada).
+
+    Pensado para la PWA offline: la matrona puede finalizar sin conexión y el
+    dispositivo lo envía después. Por eso es idempotente: si ya existe una
+    atención con el mismo uuid_cliente (reintento tras un corte), devuelve esa
+    atención con 200 en vez de duplicarla.
+
+    Los catálogos (fármacos, exámenes, destinos) sólo se validan como existentes,
+    no como activos: si el admin desactiva un ítem mientras la atención esperaba
+    en el dispositivo, la sincronización no debe fallar.
+    """
+    previa = db.query(AtencionClinica).filter(AtencionClinica.uuid_cliente == data.uuid_cliente).first()
+    if previa:
+        response.status_code = status.HTTP_200_OK
+        return previa
+
+    cita = db.get(Cita, data.id_cita)
+    if cita is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Cita con ID {data.id_cita} no encontrada.")
+    if db.query(AtencionClinica.id_atencion).filter(AtencionClinica.id_cita == data.id_cita).first():
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Ya existe una atención clínica registrada para la cita {data.id_cita}.",
+        )
+
+    def _exigir(modelo, id_valor: int, nombre: str) -> None:
+        if db.get(modelo, id_valor) is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, f"{nombre} con ID {id_valor} no encontrado.")
+
+    for d in data.receta.detalles if data.receta else []:
+        _exigir(Farmaco, d.id_farmaco, "Fármaco")
+    for d in data.orden_examen.detalles if data.orden_examen else []:
+        _exigir(TipoExamen, d.id_tipo_examen, "Tipo de examen")
+    for d in data.derivaciones_detalle:
+        _exigir(DestinoDerivacion, d.id_destino, "Destino de derivación")
+
+    atencion = AtencionClinica(
+        id_cita=data.id_cita,
+        motivo_consulta=data.motivo_consulta,
+        anamnesis_actual=data.anamnesis_actual,
+        diagnostico_principal=data.diagnostico_principal,
+        derivaciones=data.derivaciones,
+        ordenes_examen=data.ordenes_examen,
+        receta_medica=data.receta_medica,
+        sincronizado_nube=True,
+        uuid_cliente=data.uuid_cliente,
+    )
+    db.add(atencion)
+    db.flush()  # id_atencion para las tablas hijas, sin confirmar todavía
+
+    if data.receta:
+        receta = Receta(id_atencion=atencion.id_atencion, observaciones=data.receta.observaciones)
+        receta.detalles = [
+            RecetaDetalle(
+                id_farmaco=d.id_farmaco,
+                dosis=d.dosis,
+                frecuencia=d.frecuencia,
+                duracion=d.duracion,
+                instrucciones=d.instrucciones,
+            )
+            for d in data.receta.detalles
+        ]
+        db.add(receta)
+
+    if data.orden_examen:
+        orden = OrdenExamen(id_atencion=atencion.id_atencion, observaciones=data.orden_examen.observaciones)
+        orden.detalles = [
+            OrdenExamenDetalle(id_tipo_examen=d.id_tipo_examen, indicaciones=d.indicaciones)
+            for d in data.orden_examen.detalles
+        ]
+        db.add(orden)
+
+    db.add_all(
+        Derivacion(id_atencion=atencion.id_atencion, id_destino=d.id_destino, prioridad=d.prioridad, motivo=d.motivo)
+        for d in data.derivaciones_detalle
+    )
+
+    if data.marcar_atendida:
+        cita.id_estado_cita = ESTADO_ATENDIDA
+
+    try:
+        db.commit()
+    except IntegrityError:
+        # Dos envíos simultáneos del mismo dispositivo: el otro ya la guardó.
+        db.rollback()
+        previa = db.query(AtencionClinica).filter(AtencionClinica.uuid_cliente == data.uuid_cliente).first()
+        if previa:
+            response.status_code = status.HTTP_200_OK
+            return previa
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Ya existe una atención clínica registrada para la cita {data.id_cita}.",
+        ) from None
+    db.refresh(atencion)
+    return atencion
+
 
 @router.get("/", response_model=list[AtencionResponse])
 def obtener_atenciones(db: Session = Depends(get_db)) -> list[AtencionClinica]:

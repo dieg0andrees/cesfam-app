@@ -261,8 +261,12 @@ export default function PacientesCitados() {
     setLlamados((prev) => {
       const siguiente = (prev[id] || 0) + 1;
       const cita = citas.find((c) => c.id_cita === id);
+      // Si la cita tiene box asignado se anuncia cuál; si no, se mantiene el texto general.
+      const destino = cita?.box
+        ? `${cita.box.nombre} (${cita.box.codigo}) – ${cita.box.ubicacion}`
+        : 'box de Matrona';
       triggerAlert(
-        `📢 LLAMADO EN SALA: "${getNombrePaciente(cita)}, favor de ingresar al box de Matrona." (Llamado N° ${siguiente})`
+        `📢 LLAMADO EN SALA: "${getNombrePaciente(cita)}, favor de ingresar al ${destino}." (Llamado N° ${siguiente})`
       );
       return { ...prev, [id]: siguiente };
     });
@@ -492,6 +496,14 @@ export default function PacientesCitados() {
                       {/* ── HORA ────────────────────────────────────── */}
                       <td style={{ fontWeight: '700', color: isInactive ? 'var(--text-muted)' : 'var(--primary-dark)' }}>
                         {hora} {hora && !hora.includes('hrs') ? 'hrs' : ''}
+                        {cita.box && (
+                          <div
+                            style={{ fontSize: '0.75rem', fontWeight: '500', color: 'var(--text-muted)', marginTop: '0.15rem' }}
+                            title={cita.box.ubicacion}
+                          >
+                            {cita.box.codigo} · {cita.box.nombre}
+                          </div>
+                        )}
                       </td>
 
                       {/* ── LLEGADA: indicador solo-lectura ─────────── */}

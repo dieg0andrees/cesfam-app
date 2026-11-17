@@ -14,6 +14,7 @@ import EstadosCitaPage from './pages/admin/EstadosCitaPage';
 import RolesPage from './pages/admin/RolesPage';
 import TiposExamenPage from './pages/admin/TiposExamenPage';
 import BoxPage from './pages/admin/BoxPage';
+import DestinosDerivacionPage from './pages/admin/DestinosDerivacionPage';
 import FarmacosPage from './pages/admin/FarmacosPage';
 import ProfesionalesPage from './pages/admin/ProfesionalesPage';
 import EspecialidadesPage from './pages/admin/EspecialidadesPage';
@@ -21,6 +22,7 @@ import ParametrosCesfamPage from './pages/admin/ParametrosCesfamPage';
 import UsuariosPage from './pages/admin/UsuariosPage';
 import { AuthProvider, CLINICAL_ROLES, ADMINISTRATIVE_ROLES, useAuth } from './context/AuthContext';
 import ProtectedRoute from './components/ProtectedRoute';
+import GestorOffline from './offline/GestorOffline';
 import './App.css';
 
 // Página de inicio según el rol: el administrador tiene su propio portal y no usa la vista clínica.
@@ -35,6 +37,8 @@ function InicioSegunRol() {
 function App() {
   return (
     <AuthProvider>
+      {/* Modo sin conexión de la matrona: conexión, datos del día y envío de pendientes */}
+      <GestorOffline />
       <BrowserRouter>
         <Routes>
 
@@ -181,6 +185,7 @@ function App() {
             <Route path="farmacos" element={<FarmacosPage />} />
             <Route path="tipos-examen" element={<TiposExamenPage />} />
             <Route path="box" element={<BoxPage />} />
+            <Route path="destinos-derivacion" element={<DestinosDerivacionPage />} />
             <Route path="profesionales" element={<ProfesionalesPage />} />
             <Route path="especialidades" element={<EspecialidadesPage />} />
             <Route path="parametros" element={<ParametrosCesfamPage />} />

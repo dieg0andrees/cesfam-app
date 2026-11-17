@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends
 from dependencies import ROLES_ADMIN, require_roles
 from routers.admin import (
     box,
+    destinos_derivacion,
     especialidades,
     estados_cita,
     farmacos,
@@ -43,6 +44,7 @@ for modulo in (
     farmacos,
     tipos_examen,
     box,
+    destinos_derivacion,
     parametros,
 ):
     router.include_router(modulo.router)

@@ -20,6 +20,11 @@ Cambios:
      plantilla_anamnesis, parametros_cesfam, orden_examen, orden_examen_detalle.
   8. plantilla_anamnesis pasa a ser personal de cada matrona: se reconstruye con
      id_usuario y sin UNIQUE global en nombre (las filas existentes se conservan).
+  9. cita: id_box (box de atención elegido al agendar; opcional, las citas
+     existentes quedan sin box).
+ 10. Tablas nuevas (create_all): destino_derivacion, derivacion (derivaciones
+     estructuradas de la consulta clínica).
+ 11. atencion_clinica: uuid_cliente (UNIQUE) para la sincronización offline de la PWA.
 
 Características:
   - Idempotente: sólo agrega las columnas que faltan y sólo completa valores NULL.
@@ -59,6 +64,13 @@ COLUMNAS_NUEVAS = [
     ("farmaco", "categoria",      "VARCHAR(50)"),
     ("farmaco", "via",            "VARCHAR(30)"),
     ("farmaco", "presentacion",   "VARCHAR(100)"),
+    ("cita", "id_box", "INTEGER REFERENCES box_atencion (id_box)"),
+    ("atencion_clinica", "uuid_cliente", "VARCHAR(36)"),
+]
+
+# Índices únicos de columnas agregadas con ALTER TABLE (ADD COLUMN no admite UNIQUE en SQLite).
+INDICES_UNICOS = [
+    ("ix_atencion_clinica_uuid_cliente", "atencion_clinica", "uuid_cliente"),
 ]
 
 # Valores iniciales de los estados oficiales del flujo de atención (routers/citas.py).
@@ -192,10 +204,20 @@ def main() -> None:
         elif engine.dialect.name != "postgresql":
             raise RuntimeError(f"Dialecto no soportado por esta migración: {engine.dialect.name}")
 
+    # Tablas nuevas primero (no modifica las existentes): algunas columnas nuevas
+    # apuntan a ellas (ej. cita.id_box → box_atencion).
+    antes = set(inspect(engine).get_table_names())
+    Base.metadata.create_all(bind=engine)
+    for tabla in sorted(set(inspect(engine).get_table_names()) - antes):
+        _log(f"Tabla {tabla} creada")
+
     with engine.begin() as conn:  # transacción única
         for tabla, columna, ddl in faltantes:
             conn.execute(text(f"ALTER TABLE {tabla} ADD COLUMN {columna} {ddl}"))
             _log(f"{tabla}.{columna} agregada")
+
+        for indice, tabla, columna in INDICES_UNICOS:
+            conn.execute(text(f"CREATE UNIQUE INDEX IF NOT EXISTS {indice} ON {tabla} ({columna})"))
 
         tablas = set(inspect(conn).get_table_names())
         if "estado_cita" in tablas:
@@ -206,12 +228,6 @@ def main() -> None:
             _normalizar_rut_profesional(conn)
         if "plantilla_anamnesis" in tablas:
             _plantillas_a_personales(conn)
-
-    # Tablas nuevas de los mantenedores (no modifica las existentes).
-    antes = set(inspect(engine).get_table_names())
-    Base.metadata.create_all(bind=engine)
-    for tabla in sorted(set(inspect(engine).get_table_names()) - antes):
-        _log(f"Tabla {tabla} creada")
 
     _log("Completada correctamente.")
 

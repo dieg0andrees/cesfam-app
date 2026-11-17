@@ -21,6 +21,15 @@ class EstadoCitaInline(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class BoxInline(BaseModel):
+    """Box (sala) asignado a la cita, para mostrarlo y anunciarlo en el llamado."""
+    id_box:    int
+    codigo:    str
+    nombre:    str
+    ubicacion: str
+    model_config = ConfigDict(from_attributes=True)
+
+
 # ── Schemas de Cita ───────────────────────────────────────────────────────────
 
 class CitaBase(BaseModel):
@@ -30,6 +39,7 @@ class CitaBase(BaseModel):
     paciente_id:    int
     profesional_id: int
     id_estado_cita: int | None = None
+    id_box:         int | None = None   # opcional: box de atención
 
 
 class CitaCreate(CitaBase):
@@ -51,6 +61,7 @@ class CitaResponse(CitaBase):
     paciente:    PacienteResponse    | None = None
     profesional: ProfesionalResponse | None = None
     estado_cita: EstadoCitaInline    | None = None
+    box:         BoxInline           | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

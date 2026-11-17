@@ -11,9 +11,11 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from database import get_db
 from dependencies import ROLES_PERSONAL, require_roles
+from models.admin_catalogos import BoxAtencion
 from models.catalogos import (
     Sector, Prevision, EstadoCivil, EstadoCita, RolUsuario, Region, Comuna,
 )
+from schemas.cita import BoxInline
 from schemas.catalogos import (
     SectorCreate, SectorResponse,
     PrevisionCreate, PrevisionResponse,
@@ -121,3 +123,15 @@ def listar_roles(db: Session = Depends(get_db)):
 @router.post("/roles/", response_model=RolUsuarioResponse, status_code=status.HTTP_201_CREATED)
 def crear_rol(data: RolUsuarioCreate, db: Session = Depends(get_db)):
     return _crear_catalogo(db, RolUsuario, data)
+
+
+# ─── Box de atención (sólo lectura; se administra en /api/v1/admin/box) ──────
+
+@router.get("/box/", response_model=list[BoxInline], summary="Listar boxes de atención activos (agendamiento)")
+def listar_box_activos(db: Session = Depends(get_db)):
+    return (
+        db.query(BoxAtencion)
+        .filter(BoxAtencion.activo.is_(True))
+        .order_by(BoxAtencion.codigo)
+        .all()
+    )

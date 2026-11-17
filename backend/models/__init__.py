@@ -44,6 +44,9 @@ from models.admin_catalogos import TipoExamen, BoxAtencion, PlantillaAnamnesis, 
 # ── 7. Órdenes de exámenes de la consulta clínica ─────────────────────────────
 from models.orden_examen import OrdenExamen, OrdenExamenDetalle
 
+# ── 8. Derivaciones de la consulta clínica ────────────────────────────────────
+from models.derivacion import DestinoDerivacion, Derivacion
+
 
 __all__ = [
     "Base",
@@ -62,4 +65,6 @@ __all__ = [
     "TipoExamen", "BoxAtencion", "PlantillaAnamnesis", "ParametrosCesfam",
     # Órdenes de exámenes
     "OrdenExamen", "OrdenExamenDetalle",
+    # Derivaciones
+    "DestinoDerivacion", "Derivacion",
 ]

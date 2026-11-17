@@ -29,10 +29,14 @@ class Cita(Base):
         server_default="1",    # FIX: la BD asigna 1 ("Agendada") si el ORM no lo pone
     )
 
+    # Box (sala) donde se atiende. Opcional: lo elige la secretaría al agendar (migración 002).
+    id_box = Column(Integer, ForeignKey("box_atencion.id_box"), nullable=True)
+
     # ── Relaciones ─────────────────────────────────────────────────────────────
     paciente    = relationship("Paciente",    back_populates="citas")
     profesional = relationship("Profesional", back_populates="citas")
     estado_cita = relationship("EstadoCita",  back_populates="citas")
+    box         = relationship("BoxAtencion")
 
     # Relación 1:1 con AtencionClinica (se mantiene igual)
     atencion = relationship("AtencionClinica", back_populates="cita", uselist=False)

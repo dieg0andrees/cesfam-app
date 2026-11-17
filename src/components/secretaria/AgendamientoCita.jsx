@@ -35,6 +35,9 @@ export default function AgendamientoCita({
   const [profesionales, setProfesionales] = useState([]);
   const [cargandoProfesionales, setCargandoProfesionales] = useState(true);
 
+  // Boxes de atención activos (GET /catalogos/box/, administrados en el portal admin)
+  const [boxes, setBoxes] = useState([]);
+
   // Formulario de Cita
   // Fecha local (no UTC): con toISOString() después de las ~21:00 en Chile ya era "mañana".
   const hoyStr = fechaHoyLocal();
@@ -43,6 +46,7 @@ export default function AgendamientoCita({
     hora_cita: '09:00',
     profesional_id: '',
     tipo_atencion: 'Control Maternal / Prenatal',
+    id_box: '', // opcional
   });
 
   const [errors, setErrors] = useState({});
@@ -99,6 +103,18 @@ export default function AgendamientoCita({
     };
 
     cargarProfesionales();
+    return () => { montado = false; };
+  }, []);
+
+  // Carga de boxes activos (el box es opcional: si falla, se agenda sin box)
+  useEffect(() => {
+    let montado = true;
+    apiClient
+      .get('/catalogos/box/')
+      .then((res) => {
+        if (montado) setBoxes(res.data || []);
+      })
+      .catch((err) => console.error('[AgendamientoCita] Error al cargar boxes:', err));
     return () => { montado = false; };
   }, []);
 
@@ -212,6 +228,7 @@ export default function AgendamientoCita({
         fecha_cita: form.fecha_cita,
         hora_cita: form.hora_cita,
         id_estado_cita: 1, // Agendada (default obligatorio en flujo clínico)
+        id_box: form.id_box ? Number(form.id_box) : null, // opcional; el backend valida que esté libre
       };
 
       const res = await apiClient.post('/citas/', payload);
@@ -225,7 +242,9 @@ export default function AgendamientoCita({
         ? `${profAsignado.nombres} ${profAsignado.apellidos}`
         : 'Profesional asignado';
 
-      const mensaje = `Cita agendada para ${selectedPaciente.nombres} ${selectedPaciente.apellidos} el ${form.fecha_cita} a las ${form.hora_cita} hrs con ${profNombre}.`;
+      const boxNombre = citaCreada?.box ? `${citaCreada.box.nombre} (${citaCreada.box.codigo})` : null;
+
+      const mensaje = `Cita agendada para ${selectedPaciente.nombres} ${selectedPaciente.apellidos} el ${form.fecha_cita} a las ${form.hora_cita} hrs con ${profNombre}${boxNombre ? ` en ${boxNombre}` : ''}.`;
       onShowToast?.(mensaje, 'success');
 
       // Guardar detalle para la tarjeta de confirmación
@@ -234,17 +253,19 @@ export default function AgendamientoCita({
         fecha: form.fecha_cita,
         hora: form.hora_cita,
         profesionalNombre: profNombre,
+        boxNombre,
       });
 
       // Notificar al componente contenedor
       onCitaAgendada?.(citaCreada);
 
-      // Limpiar paciente y formulario
+      // Limpiar paciente y formulario (el box se limpia para no repetirlo en la próxima cita)
       setSelectedPaciente(null);
       setBusqueda('');
       setForm(prev => ({
         ...prev,
         hora_cita: '09:00',
+        id_box: '',
       }));
       setErrors({});
     } catch (err) {
@@ -291,6 +312,7 @@ export default function AgendamientoCita({
                 </p>
                 <p className="text-emerald-600 text-xs mt-0.5 font-medium">
                   Fecha: <strong>{successInfo.fecha}</strong> | Hora: <strong>{successInfo.hora} hrs</strong> | Con: <strong>{successInfo.profesionalNombre}</strong>
+                  {successInfo.boxNombre && <> | Box: <strong>{successInfo.boxNombre}</strong></>}
                 </p>
               </div>
             </div>
@@ -681,6 +703,33 @@ export default function AgendamientoCita({
                   );
                 })}
               </div>
+            </div>
+
+            {/* Box de atención (opcional): el backend rechaza un box ya ocupado a esa fecha y hora */}
+            <div className="md:col-span-2">
+              <label htmlFor="id_box" className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                Box de Atención (opcional)
+              </label>
+              <div className="relative flex items-center">
+                <MapPin className="absolute left-4 w-5 h-5 text-slate-400 pointer-events-none flex-shrink-0" />
+                <select
+                  id="id_box"
+                  name="id_box"
+                  value={form.id_box}
+                  onChange={handleInputChange}
+                  className="w-full pl-12 pr-8 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 transition-all focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#00a0df] focus:border-[#00a0df] cursor-pointer"
+                >
+                  <option value="">Sin box asignado</option>
+                  {boxes.map(box => (
+                    <option key={box.id_box} value={box.id_box}>
+                      {box.codigo} · {box.nombre} — {box.ubicacion}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <p className="mt-2 text-xs text-slate-500">
+                Si el box ya tiene una cita a esa hora, el sistema avisará al agendar.
+              </p>
             </div>
 
           </div>

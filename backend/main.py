@@ -23,6 +23,7 @@ from routers import auth
 from routers import admin
 from routers import examenes
 from routers import plantillas_anamnesis
+from routers import derivaciones
 
 # ── Importación de modelos (necesario para que Base.metadata los registre) ────
 # Orden: catálogos → entidades base → transaccionales → usuario
@@ -36,6 +37,7 @@ import models.receta           # Farmaco, Receta, RecetaDetalle
 import models.usuario          # UsuarioSistema
 import models.admin_catalogos  # TipoExamen, BoxAtencion, PlantillaAnamnesis, ParametrosCesfam
 import models.orden_examen     # OrdenExamen, OrdenExamenDetalle
+import models.derivacion       # DestinoDerivacion, Derivacion
 
 
 @asynccontextmanager
@@ -64,6 +66,8 @@ origins = [
     "http://127.0.0.1:5173",
     "http://localhost:5174",    # Vite (puerto alternativo con Tailwind)
     "http://127.0.0.1:5174",
+    "http://localhost:4173",    # vite preview (build con Service Worker, para probar la PWA offline)
+    "http://127.0.0.1:4173",
     "http://localhost:3000",    # React CRA
     "http://localhost:8080",    # PWA móvil / simulador
 ]
@@ -87,6 +91,7 @@ app.include_router(auth.router)
 app.include_router(admin.router)
 app.include_router(examenes.router)
 app.include_router(plantillas_anamnesis.router)
+app.include_router(derivaciones.router)
 
 
 # ── Healthcheck ───────────────────────────────────────────────────────────────

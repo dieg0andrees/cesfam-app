@@ -35,6 +35,10 @@ class AtencionClinica(Base):
     # Para soporte offline en la PWA: indica si la ficha fue sincronizada con la nube
     sincronizado_nube = Column(Boolean, default=False, nullable=False)
 
+    # Identificador generado en el dispositivo (PWA offline). Si la misma atención
+    # llega dos veces (reintento tras un corte), el backend la reconoce y no la duplica.
+    uuid_cliente = Column(String(36), nullable=True, unique=True, index=True)
+
     # ── Relaciones ─────────────────────────────────────────────────────────────
     # Relación inversa con Cita (se mantiene igual)
     cita = relationship("Cita", back_populates="atencion")

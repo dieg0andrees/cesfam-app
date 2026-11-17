@@ -1,12 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { apiClient } from '../api/axiosConfig';
 import { calcularEdad } from '../utils/dateUtils';
 import SelectorFarmacos from '../components/consulta/SelectorFarmacos';
 import PlantillasAnamnesis from '../components/consulta/PlantillasAnamnesis';
-
-// ID del catálogo estado_cita para "Atendida" en la BD
-const ESTADO_ID_ATENDIDA = 4;
+import SelectorDerivaciones from '../components/consulta/SelectorDerivaciones';
+import { generarUuid } from '../offline/uuid';
 
 // Categorías del catálogo de tipos de examen (mismas claves que el mantenedor del portal admin)
 const CATEGORIAS_EXAMEN = [
@@ -28,6 +27,8 @@ export default function ConsultaClinica(props) {
 
   // Estado para el envío de la atención clínica a la API
   const [estadoEnvio, setEstadoEnvio] = useState('idle'); // 'idle' | 'cargando' | 'exito' | 'error'
+  // Identificador de esta atención generado en el equipo (evita duplicarla si se reenvía).
+  const uuidAtencion = useRef(null);
 
   // Cronómetro de tiempo en consulta
   const [seconds, setSeconds] = useState(0);
@@ -64,7 +65,12 @@ export default function ConsultaClinica(props) {
   const [cargandoCatalogo, setCargandoCatalogo] = useState(true);
   const [errorCatalogo, setErrorCatalogo] = useState('');
   const [ordenesExamen, setOrdenesExamen] = useState('');
+  // Derivaciones: destinos elegidos del catálogo + texto opcional para destinos fuera del catálogo
+  const [derivacionesSeleccionadas, setDerivacionesSeleccionadas] = useState([]);
   const [derivaciones, setDerivaciones] = useState('');
+  const [catalogoDestinos, setCatalogoDestinos] = useState([]);
+  const [cargandoDestinos, setCargandoDestinos] = useState(true);
+  const [errorDestinos, setErrorDestinos] = useState('');
 
   // Modal de Confirmación de Impresión
   const [mostrarModalImpresion, setMostrarModalImpresion] = useState(false);
@@ -218,6 +224,28 @@ export default function ConsultaClinica(props) {
     };
   }, []);
 
+  // ── Catálogo de destinos de derivación activos (GET /derivaciones/destinos/) ──
+  useEffect(() => {
+    let isMounted = true;
+    apiClient
+      .get('/derivaciones/destinos/')
+      .then((response) => {
+        if (isMounted) setCatalogoDestinos(response.data);
+      })
+      .catch((err) => {
+        console.error('[ConsultaClinica] Error al cargar los destinos de derivación:', err);
+        if (isMounted) {
+          setErrorDestinos('No se pudieron cargar los destinos de derivación. Puede indicarlos en "Otras derivaciones".');
+        }
+      })
+      .finally(() => {
+        if (isMounted) setCargandoDestinos(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
   // Datos del paciente real extraídos de la cita
   const paciente = cita?.paciente;
   const nombrePaciente = paciente
@@ -238,6 +266,13 @@ export default function ConsultaClinica(props) {
 
     if (!diagnostico.trim()) {
       alert('Por favor, ingrese un Diagnóstico o evolución clínica antes de finalizar la atención.');
+      setActiveTab('plan');
+      return;
+    }
+
+    const derivacionSinMotivo = derivacionesSeleccionadas.find((d) => !d.motivo.trim());
+    if (derivacionSinMotivo) {
+      alert(`Indique el motivo de la derivación a "${derivacionSinMotivo.nombre}" antes de finalizar la atención.`);
       setActiveTab('plan');
       return;
     }
@@ -292,6 +327,16 @@ export default function ConsultaClinica(props) {
     }
     const textoReceta = lineasReceta.join('\n');
 
+    // Texto de las derivaciones: destinos del catálogo + otras escritas a mano.
+    // Se sigue guardando en derivaciones (lo muestran el historial y la impresión).
+    const lineasDerivaciones = derivacionesSeleccionadas.map(
+      (d) => `- ${d.nombre}${d.prioridad === 'urgente' ? ' (URGENTE)' : ''}: ${d.motivo.trim()}`
+    );
+    if (derivaciones.trim()) {
+      lineasDerivaciones.push(`- Otras: ${derivaciones.trim()}`);
+    }
+    const textoDerivaciones = lineasDerivaciones.join('\n');
+
     // Consolidación de Recetas e Indicaciones de Tratamiento
     const recetaConsolidada = [
       textoReceta ? `Prescripción:\n${textoReceta}` : null,
@@ -310,23 +355,22 @@ export default function ConsultaClinica(props) {
       motivo_consulta: motivoConsulta.trim() || 'Control Prenatal',
       anamnesis_actual: anamnesisConsolidada.trim() || 'Sin anamnesis detallada',
       diagnostico_principal: diagnostico.trim(),
-      derivaciones: derivaciones.trim() || null,
+      derivaciones: textoDerivaciones || null,
       ordenes_examen: examenesConsolidados,
       receta_medica: recetaConsolidada,
     };
 
-    try {
-      // 1. Guardar la atención en la base de datos vía POST /atenciones/
-      const postResponse = await apiClient.post('/atenciones/', payload);
-
-      if (postResponse.status === 200 || postResponse.status === 201) {
-        // 1b. Receta estructurada por fármaco vía POST /recetas/ (para reportes).
-        // Si falla no se interrumpe el flujo: la receta ya quedó en el texto de la atención.
-        let avisoReceta = '';
-        if (farmacosRecetados.length > 0) {
-          try {
-            await apiClient.post('/recetas/', {
-              id_atencion: postResponse.data.id_atencion,
+    // Atención completa en UNA petición y UNA transacción: atención, receta por fármaco,
+    // exámenes por tipo, derivaciones por destino y estado "Atendida". Sin conexión
+    // queda guardada en este equipo y se envía sola al volver (src/offline/).
+    // uuid_cliente se genera una sola vez por consulta: si se reintenta, no se duplica.
+    if (!uuidAtencion.current) uuidAtencion.current = generarUuid();
+    const atencionCompleta = {
+      ...payload,
+      uuid_cliente: uuidAtencion.current,
+      receta:
+        farmacosRecetados.length > 0
+          ? {
               observaciones: recetaMedica.trim() || null,
               detalles: farmacosRecetados.map((f) => ({
                 id_farmaco: f.id_farmaco,
@@ -335,35 +379,33 @@ export default function ConsultaClinica(props) {
                 duracion: f.duracion.trim(),
                 instrucciones: f.instrucciones.trim() || null,
               })),
-            });
-          } catch (errReceta) {
-            console.error('[ConsultaClinica] Error al registrar la receta estructurada:', errReceta);
-            avisoReceta = ' La receta quedó en el texto de la atención, pero no se pudo registrar por fármaco.';
-          }
-        }
-
-        // 1c. Orden de exámenes por tipo vía POST /examenes/ordenes/ (para reportes).
-        // Igual que la receta: si falla, las órdenes ya quedaron en el texto de la atención.
-        if (examenesConfirmados.length > 0) {
-          try {
-            await apiClient.post('/examenes/ordenes/', {
-              id_atencion: postResponse.data.id_atencion,
+            }
+          : null,
+      orden_examen:
+        examenesConfirmados.length > 0
+          ? {
               observaciones: ordenesExamen.trim() || null,
               detalles: examenesConfirmados.map((t) => ({ id_tipo_examen: t.id_tipo_examen })),
-            });
-          } catch (errOrden) {
-            console.error('[ConsultaClinica] Error al registrar la orden de exámenes:', errOrden);
-            avisoReceta += ' Los exámenes quedaron en el texto de la atención, pero no se pudieron registrar por tipo.';
-          }
-        }
+            }
+          : null,
+      derivaciones_detalle: derivacionesSeleccionadas.map((d) => ({
+        id_destino: d.id_destino,
+        prioridad: d.prioridad,
+        motivo: d.motivo.trim(),
+      })),
+      marcar_atendida: true,
+    };
 
-        // 2. Cambiar el estado de la cita a "Atendida" (ID 4) vía PATCH /citas/{id_cita}/estado
-        await apiClient.patch(`/citas/${idCitaActual}/estado`, {
-          nuevo_estado_id: ESTADO_ID_ATENDIDA,
-        });
+    try {
+      const respuesta = await apiClient.post('/atenciones/completa', atencionCompleta);
 
+      if (respuesta.status === 200 || respuesta.status === 201 || respuesta.offline) {
         setEstadoEnvio('exito');
-        triggerToast(`✅ Atención clínica guardada y cita actualizada a "Atendida".${avisoReceta}`);
+        triggerToast(
+          respuesta.offline
+            ? '📴 Sin conexión: la atención quedó guardada en este equipo y se enviará sola al recuperar la conexión.'
+            : '✅ Atención clínica guardada y cita actualizada a "Atendida".'
+        );
 
         // Sincronizar almacenamiento local si existe
         try {
@@ -816,12 +858,23 @@ export default function ConsultaClinica(props) {
               </div>
 
               <div className="form-group">
-                <label className="form-label" htmlFor="derivaciones">Derivaciones</label>
-                <textarea 
+                <label className="form-label" htmlFor="derivacion-buscar-destino">Derivaciones</label>
+                <SelectorDerivaciones
+                  catalogo={catalogoDestinos}
+                  cargando={cargandoDestinos}
+                  error={errorDestinos}
+                  derivados={derivacionesSeleccionadas}
+                  onChange={setDerivacionesSeleccionadas}
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label" htmlFor="derivaciones">Otras derivaciones (fuera del catálogo, opcional)</label>
+                <textarea
                   id="derivaciones"
-                  className="form-input" 
-                  rows="3" 
-                  placeholder="Indique interconsultas, derivaciones a especialidad médica o centro secundario..."
+                  className="form-input"
+                  rows="2"
+                  placeholder="Sólo para destinos que no estén en el catálogo: destino y motivo de la derivación..."
                   value={derivaciones}
                   onChange={(e) => setDerivaciones(e.target.value)}
                 />

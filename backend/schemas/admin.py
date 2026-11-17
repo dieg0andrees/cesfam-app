@@ -303,6 +303,29 @@ class BoxAdminResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+# ── Destinos de derivación ────────────────────────────────────────────────────
+
+class DestinoDerivacionAdminBase(BaseModel):
+    nombre: Nombre50
+    tipo:   Literal["interno", "externo"]
+
+
+class DestinoDerivacionAdminCreate(DestinoDerivacionAdminBase):
+    activo: bool = True
+
+
+class DestinoDerivacionAdminUpdate(DestinoDerivacionAdminBase):
+    """El estado activo/inactivo se cambia sólo con PATCH /{id}/estado."""
+
+
+class DestinoDerivacionAdminResponse(BaseModel):
+    id_destino: int
+    nombre:     str
+    tipo:       str
+    activo:     bool
+    model_config = ConfigDict(from_attributes=True)
+
+
 # ── Parámetros del CESFAM (registro único) ────────────────────────────────────
 
 HoraHHMM = Annotated[str, StringConstraints(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]

@@ -7,6 +7,8 @@ import {
 import userPool from '../config/cognito';
 import { apiClient } from '../api/axiosConfig';
 import { CLINICAL_ROLES, ADMINISTRATIVE_ROLES } from './authConstants';
+import { esErrorDeRed } from '../offline/adaptadorOffline';
+import { leerPerfilOffline, limpiarDatosLocales, servidorAlcanzable } from '../offline/sincronizacion';
 
 export { ROLES, CLINICAL_ROLES, ADMINISTRATIVE_ROLES, MOCK_USERS } from './authConstants';
 
@@ -58,6 +60,7 @@ async function obtenerPerfilAutorizado(idToken) {
   try {
     const { data } = await apiClient.get('/api/v1/me', {
       headers: { Authorization: `Bearer ${idToken}` },
+      timeout: 15000, // con la red colgada, no dejar la pantalla de carga para siempre
     });
     return data;
   } catch (error) {
@@ -66,6 +69,16 @@ async function obtenerPerfilAutorizado(idToken) {
       cause: error,
     });
   }
+}
+
+/**
+ * Perfil guardado de la matrona para abrir la app sin conexión (src/offline/).
+ * Sólo si de verdad no hay servidor: con conexión, una sesión inválida es inválida.
+ */
+async function sesionSinConexion(cognitoUser) {
+  const perfil = await leerPerfilOffline(cognitoUser.getUsername());
+  if (!perfil || (await servidorAlcanzable())) return null;
+  return { ...perfil, sinConexion: true };
 }
 
 /** Sesión de Cognito + perfil autorizado del backend → usuario del contexto. */
@@ -146,9 +159,16 @@ export function AuthProvider({ children }) {
         if (!isMounted) return;
 
         if (err || !session || !session.isValid()) {
-          console.warn('[AuthContext] Sesión no válida o expirada:', err);
-          setUser(null);
-          setIsLoading(false);
+          // Sin conexión Cognito no puede renovar el token: la matrona entra con su perfil guardado.
+          sesionSinConexion(cognitoUser)
+            .then((perfil) => {
+              if (!isMounted) return;
+              if (!perfil) console.warn('[AuthContext] Sesión no válida o expirada:', err);
+              setUser(perfil);
+            })
+            .finally(() => {
+              if (isMounted) setIsLoading(false);
+            });
           return;
         }
 
@@ -156,7 +176,13 @@ export function AuthProvider({ children }) {
           .then((userData) => {
             if (isMounted) setUser(userData);
           })
-          .catch((error) => {
+          .catch(async (error) => {
+            // El servidor no respondió (no es un rechazo de la cuenta): modo sin conexión de la matrona.
+            const perfil = esErrorDeRed(error.cause) ? await sesionSinConexion(cognitoUser) : null;
+            if (perfil) {
+              if (isMounted) setUser(perfil);
+              return;
+            }
             console.warn('[AuthContext] Sesión rechazada por el backend:', error.message);
             cognitoUser.signOut();
             if (isMounted) {
@@ -319,6 +345,8 @@ export function AuthProvider({ children }) {
     setUser(null);
     localStorage.removeItem('cesfam_auth');
     localStorage.removeItem('userRole');
+    // Borra los datos clínicos guardados para el modo sin conexión (los cambios pendientes se conservan).
+    limpiarDatosLocales();
   }, []);
 
   /**

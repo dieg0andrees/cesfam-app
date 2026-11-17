@@ -6,6 +6,7 @@ import {
   Clock,
   LogOut,
   DoorOpen,
+  Send,
   FlaskConical,
   GraduationCap,
   Menu,
@@ -41,6 +42,7 @@ const SECCIONES_MENU = [
       { ruta: 'farmacos', etiqueta: 'Fármacos', Icono: Pill },
       { ruta: 'tipos-examen', etiqueta: 'Tipos de examen', Icono: FlaskConical },
       { ruta: 'box', etiqueta: 'Box de atención', Icono: DoorOpen },
+      { ruta: 'destinos-derivacion', etiqueta: 'Destinos de derivación', Icono: Send },
     ],
   },
   {

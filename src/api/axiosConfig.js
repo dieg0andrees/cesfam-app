@@ -1,5 +1,6 @@
 import axios from 'axios';
 import userPool from '../config/cognito';
+import { crearAdaptadorOffline } from '../offline/adaptadorOffline';
 
 /**
  * ═════════════════════════════════════════════════════════════════════════════
@@ -43,6 +44,12 @@ apiClient.interceptors.request.use(
     return config;
   },
   (error) => Promise.reject(error)
+);
+
+// Modo sin conexión de la matrona (src/offline/). Mientras no haya sesión de
+// matrona el adaptador deja pasar todo igual que antes.
+apiClient.defaults.adapter = crearAdaptadorOffline((config) =>
+  axios.getAdapter(axios.defaults.adapter, config)(config)
 );
 
 export default apiClient;

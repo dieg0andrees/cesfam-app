@@ -26,6 +26,7 @@ import models.cita        as models
 import models.catalogos   as cat_models
 import models.paciente    as paciente_models
 import schemas.cita       as schemas
+from models.admin_catalogos import BoxAtencion
 from database import get_db
 from dependencies import ROLES_PERSONAL, require_roles
 
@@ -61,8 +62,38 @@ def _query_con_relaciones(db: Session):
                 paciente_models.Paciente.prevision
             ),
             contains_eager(models.Cita.profesional),
+            joinedload(models.Cita.box),               # box es opcional (LEFT OUTER JOIN)
         )
     )
+
+
+# Estados que liberan el box: una cita anulada o a la que no asistió la paciente
+# no impide asignar ese box a otra cita en la misma fecha y hora.
+ESTADOS_QUE_LIBERAN_BOX = (5, 6)  # 5 No asiste · 6 Anulada
+
+
+def _validar_box(db: Session, cita: schemas.CitaCreate) -> None:
+    """El box debe existir, estar activo y libre en esa fecha y hora."""
+    box = db.get(BoxAtencion, cita.id_box)
+    if box is None or not box.activo:
+        raise HTTPException(status_code=422, detail="El box seleccionado no existe o está deshabilitado.")
+
+    ocupado = (
+        db.query(models.Cita.id_cita)
+        .filter(
+            models.Cita.id_box == cita.id_box,
+            models.Cita.fecha_cita == cita.fecha_cita,
+            models.Cita.hora_cita == cita.hora_cita,
+            models.Cita.id_estado_cita.notin_(ESTADOS_QUE_LIBERAN_BOX),
+        )
+        .first()
+    )
+    if ocupado:
+        raise HTTPException(
+            status_code=409,
+            detail=f"El {box.nombre} ({box.codigo}) ya tiene una cita el {cita.fecha_cita:%d-%m-%Y} "
+                   f"a las {cita.hora_cita}. Elija otro box u otra hora.",
+        )
 
 
 
@@ -74,13 +105,18 @@ def crear_cita(cita: schemas.CitaCreate, db: Session = Depends(get_db)):
     Crea una nueva cita.
     FIX: id_estado_cita viene de CitaCreate con default=1, por lo que
     el objeto siempre se guarda con estado "Agendada".
+    El box es opcional; si viene, se valida que esté activo y libre a esa hora.
     """
+    if cita.id_box is not None:
+        _validar_box(db, cita)
+
     nueva_cita = models.Cita(
         fecha_cita=cita.fecha_cita,
         hora_cita=cita.hora_cita,
         paciente_id=cita.paciente_id,
         profesional_id=cita.profesional_id,
         id_estado_cita=cita.id_estado_cita,  # FIX: siempre es 1 si el frontend no lo envía
+        id_box=cita.id_box,
     )
     db.add(nueva_cita)
     db.commit()

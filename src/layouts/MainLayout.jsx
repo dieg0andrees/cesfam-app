@@ -1,11 +1,14 @@
 import { useState, useEffect } from 'react';
 import { Outlet, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useEstadoOffline } from '../offline/estado';
+import BarraConexion from '../components/offline/BarraConexion';
 
 export default function MainLayout() {
   const navigate = useNavigate();
   const [currentTime, setCurrentTime] = useState(new Date());
   const { user, logout } = useAuth();
+  const { activo: modoOffline, pendientes } = useEstadoOffline();
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -31,7 +34,14 @@ export default function MainLayout() {
   };
 
   const handleLogout = () => {
-    if (window.confirm('¿Está seguro de que desea cerrar sesión?')) {
+    // Cambios hechos sin conexión que aún no llegan al servidor (sólo matrona).
+    const pregunta =
+      pendientes > 0
+        ? `Hay ${pendientes} cambio(s) hechos sin conexión que aún no se envían al servidor. ` +
+          'No se pierden: se enviarán cuando vuelva a iniciar sesión con conexión en este equipo.\n\n' +
+          '¿Está seguro de que desea cerrar sesión?'
+        : '¿Está seguro de que desea cerrar sesión?';
+    if (window.confirm(pregunta)) {
       logout();
       navigate('/login');
     }
@@ -75,6 +85,8 @@ export default function MainLayout() {
           </button>
         </div>
       </header>
+
+      {modoOffline && <BarraConexion />}
 
       <main className="main-content">
         <Outlet />
