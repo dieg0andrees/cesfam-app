@@ -198,6 +198,79 @@ function IndicadorLlegada({ nombreEstado, idEstado }) {
   );
 }
 
+/**
+ * Confirmación para iniciar la consulta de una paciente que la secretaría no ha
+ * recepcionado (estado "Agendada"). Usa las clases de modal globales (index.css).
+ */
+function ConfirmarSinRecepcion({ nombrePaciente, onCancelar, onConfirmar }) {
+  useEffect(() => {
+    const alPresionar = (e) => {
+      if (e.key === 'Escape') onCancelar();
+    };
+    document.addEventListener('keydown', alPresionar);
+    return () => document.removeEventListener('keydown', alPresionar);
+  }, [onCancelar]);
+
+  return (
+    <div className="modal-overlay" onClick={onCancelar}>
+      <div
+        className="modal-container"
+        style={{ maxWidth: '480px' }}
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="sin-recepcion-titulo"
+        aria-describedby="sin-recepcion-mensaje"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-body" style={{ display: 'flex', gap: '1rem', alignItems: 'flex-start' }}>
+          <div
+            style={{
+              width: '2.5rem',
+              height: '2.5rem',
+              minWidth: '2.5rem',
+              borderRadius: '50%',
+              backgroundColor: 'var(--warning-light)',
+              color: '#b45309',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+              <line x1="12" y1="9" x2="12" y2="13" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+            <h3 className="modal-title" id="sin-recepcion-titulo">
+              Paciente sin recepcionar
+            </h3>
+            <p id="sin-recepcion-mensaje" style={{ fontSize: '0.9rem', color: 'var(--text-muted)', lineHeight: 1.5, margin: 0 }}>
+              La paciente <strong>{nombrePaciente}</strong> no ha sido recepcionada en sala por la secretaría.
+              ¿Desea iniciar la consulta de todas formas?
+            </p>
+          </div>
+        </div>
+        <div className="modal-footer">
+          <button type="button" className="btn-action btn-action-secondary" onClick={onCancelar}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            className="btn-action"
+            onClick={onConfirmar}
+            autoFocus
+            style={{ backgroundColor: '#d97706', color: '#fff', border: 'none', padding: '0.5rem 1.25rem' }}
+          >
+            Iniciar de todas formas
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─────────────────────────────────────────────────────────────
 // COMPONENTE PRINCIPAL
 // ─────────────────────────────────────────────────────────────
@@ -216,6 +289,9 @@ export default function PacientesCitados() {
   // Mantenemos el conteo de llamados en un Map local para no
   // perderlos entre polls sin necesidad de un endpoint extra.
   const [llamados, setLlamados] = useState({});
+
+  // Cita "Agendada" (no recepcionada) cuya consulta se quiere iniciar: abre la confirmación.
+  const [citaSinRecepcion, setCitaSinRecepcion] = useState(null);
 
   // ─────────────────────────────────────────────────────────
   // FETCH + POLLING (cada 10 s)
@@ -278,8 +354,10 @@ export default function PacientesCitados() {
   };
 
   /**
-   * Iniciar consulta — SOLO disponible cuando estado === "En sala" / "Recepcionada".
+   * Iniciar consulta — directo en "Recepcionada"; en "Agendada" sólo tras confirmar
+   * en el modal (la paciente no fue recepcionada por la secretaría).
    * PATCH → estado "En consulta" (ID 3 de la BD real). Luego navega al formulario clínico.
+   * Sin conexión, el PATCH queda en la cola del modo offline y se envía al volver.
    * Cuenta con actualización optimista y rollback automático en caso de fallo.
    */
   const handleIniciarConsulta = async (id) => {
@@ -549,20 +627,30 @@ export default function PacientesCitados() {
 
                           {/*
                             Botón de acción principal — cambia según el estado:
-                            · Agendada    → deshabilitado, gris
-                            · En sala     → azul  "Iniciar consulta"  → PATCH ID 5
+                            · Agendada    → borde ámbar "Iniciar consulta" → confirma y PATCH ID 3
+                            · En sala     → azul  "Iniciar consulta"  → PATCH ID 3
                             · En consulta → ámbar "Finalizar consulta"→ PATCH ID 4
                             · Atendida    → deshabilitado, gris "Atención finalizada"
                           */}
 
-                          {/* AGENDADA: deshabilitado */}
+                          {/* AGENDADA: la secretaría no marcó la llegada (ej. sin internet en
+                              recepción). Se permite iniciar, pero pidiendo confirmación. */}
                           {esAgendada && (
                             <button
-                              disabled
-                              className="btn-action btn-action-primary"
-                              style={{ opacity: 0.4, cursor: 'not-allowed', filter: 'grayscale(1)' }}
-                              title="Disponible solo cuando la paciente esté en sala de espera"
+                              onClick={() => setCitaSinRecepcion(cita)}
+                              className="btn-action"
+                              style={{
+                                backgroundColor: '#fffbeb',
+                                color: '#b45309',
+                                border: '1px solid #f59e0b',
+                              }}
+                              title="La paciente no ha sido recepcionada en sala. Se pedirá confirmación antes de iniciar."
                             >
+                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                                <line x1="12" y1="9" x2="12" y2="13" />
+                                <line x1="12" y1="17" x2="12.01" y2="17" />
+                              </svg>
                               <span>Iniciar consulta</span>
                             </button>
                           )}
@@ -629,6 +717,18 @@ export default function PacientesCitados() {
           </table>
         </div>
       </div>
+
+      {citaSinRecepcion && (
+        <ConfirmarSinRecepcion
+          nombrePaciente={getNombrePaciente(citaSinRecepcion)}
+          onCancelar={() => setCitaSinRecepcion(null)}
+          onConfirmar={() => {
+            const id = citaSinRecepcion.id_cita;
+            setCitaSinRecepcion(null);
+            handleIniciarConsulta(id);
+          }}
+        />
+      )}
     </div>
   );
 }

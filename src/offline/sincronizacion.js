@@ -1,5 +1,6 @@
 import { apiClient } from '../api/axiosConfig';
 import { citasDelProfesional } from '../utils/citasUtils';
+import { fechaHoyLocal, siguienteDiaHabil } from '../utils/dateUtils';
 import { db } from './db';
 import { esErrorDeRed, refrescarContadores } from './adaptadorOffline';
 import { actualizarEstado, marcarEnLinea, marcarSinConexion, obtenerEstado } from './estado';
@@ -117,8 +118,10 @@ let descargaEnCurso = null;
 
 /**
  * Guarda en el equipo lo que la matrona necesita para trabajar sin conexión:
- * citas de hoy, ficha e historial de cada paciente citada y los catálogos.
- * Si todo llegó bien, borra lo guardado en días anteriores.
+ * su agenda de HOY y del SIGUIENTE DÍA HÁBIL (las citas se agendan con días de
+ * anticipación: así, si mañana no hay internet al abrir la app, la agenda ya está),
+ * la ficha e historial de cada paciente citada en esos dos días y los catálogos.
+ * Si todo llegó bien, borra lo guardado antes de esta descarga (días anteriores).
  */
 export function descargarDatosDelDia() {
   if (descargaEnCurso) return descargaEnCurso;
@@ -131,10 +134,14 @@ export function descargarDatosDelDia() {
       // Primero se envía lo pendiente: así lo descargado ya incluye esos cambios.
       await sincronizarPendientes();
 
-      const respuestaCitas = await apiClient.get('/citas/');
-      if (respuestaCitas.offline) return false;
-      // Sólo se guardan en el equipo las fichas de las pacientes de esta matrona.
-      const citas = citasDelProfesional(respuestaCitas.data, obtenerEstado().idProfesional);
+      // Cada agenda queda guardada con su fecha (/citas/?fecha=…, ver adaptadorOffline.js).
+      const hoy = fechaHoyLocal();
+      const agendas = await Promise.all(
+        [hoy, siguienteDiaHabil(hoy)].map((fecha) => apiClient.get('/citas/', { params: { fecha } }))
+      );
+      if (agendas.some((r) => r.offline)) return false;
+      // El backend ya entrega sólo las citas de esta matrona; el filtro es un respaldo.
+      const citas = agendas.flatMap((r) => citasDelProfesional(r.data, obtenerEstado().idProfesional));
       const pacientes = [...new Set(citas.map((c) => c.paciente_id).filter(Boolean))];
 
       const tareas = [

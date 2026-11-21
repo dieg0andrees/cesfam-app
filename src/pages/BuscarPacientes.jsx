@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { apiClient } from '../api/axiosConfig';
 import { calcularEdad, formatearFecha } from '../utils/dateUtils';
 import { useAuth } from '../context/AuthContext';
+import { MENSAJE_BUSQUEDA_OFFLINE, MENSAJE_BUSQUEDA_OFFLINE_VACIA } from '../offline/mensajes';
 
 export default function BuscarPacientes() {
   const { user, isClinico, switchRole } = useAuth();
@@ -13,6 +14,8 @@ export default function BuscarPacientes() {
   const [results, setResults] = useState([]);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState(null);
+  // true si los resultados salieron de las fichas guardadas en el equipo (sin conexión).
+  const [resultadosOffline, setResultadosOffline] = useState(false);
 
   const userRole = user?.rol || user?.role || 'Secretaria';
 
@@ -33,6 +36,7 @@ export default function BuscarPacientes() {
         params: { q: queryTerm.trim() }
       });
       setResults(response.data || []);
+      setResultadosOffline(Boolean(response.offline));
     } catch (err) {
       console.error('[BuscarPacientes] Error al consultar API:', err);
       setError('Error al conectar con el servidor de búsqueda de pacientes.');
@@ -47,7 +51,10 @@ export default function BuscarPacientes() {
     apiClient
       .get('/pacientes/buscar', { params: { q: '' } })
       .then(res => {
-        if (!cancelado) setResults(res.data || []);
+        if (!cancelado) {
+          setResults(res.data || []);
+          setResultadosOffline(Boolean(res.offline));
+        }
       })
       .catch(err => {
         if (!cancelado) {
@@ -219,6 +226,13 @@ export default function BuscarPacientes() {
         </span>
       </div>
 
+      {/* ── Aviso: búsqueda sobre las fichas guardadas (sin conexión) ─ */}
+      {resultadosOffline && (
+        <div className="p-4 mb-4 bg-amber-50 text-amber-900 border border-amber-300 rounded-xl text-sm">
+          {MENSAJE_BUSQUEDA_OFFLINE}
+        </div>
+      )}
+
       {/* ── Banner de Error ─────────────────────────────────────────── */}
       {error && (
         <div className="p-4 mb-4 bg-red-50 text-red-700 border border-red-200 rounded-xl text-sm">
@@ -254,7 +268,9 @@ export default function BuscarPacientes() {
                       <div className="empty-state-icon" style={{ backgroundColor: 'var(--danger-light)', color: 'var(--danger)' }}>⚠️</div>
                       <h3 className="empty-state-title">Sin resultados coincidentes</h3>
                       <p className="empty-state-desc">
-                        No se encontraron pacientes con el criterio "{searchQuery}". Verifique el RUT o intente con términos de búsqueda diferentes.
+                        {resultadosOffline
+                          ? MENSAJE_BUSQUEDA_OFFLINE_VACIA
+                          : `No se encontraron pacientes con el criterio "${searchQuery}". Verifique el RUT o intente con términos de búsqueda diferentes.`}
                       </p>
                     </div>
                   </td>

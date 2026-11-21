@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { apiClient } from '../api/axiosConfig';
 import { calcularEdad, formatearFecha } from '../utils/dateUtils';
 import { useAuth } from '../context/AuthContext';
+import { esFaltaDeDatosOffline, MENSAJE_FICHA_NO_GUARDADA } from '../offline/mensajes';
 
 export default function FichaDemografica() {
   const { idPaciente } = useParams();
@@ -29,11 +30,16 @@ export default function FichaDemografica() {
       } catch (err) {
         console.error('Error al cargar datos demográficos del paciente:', err);
         if (isMounted) {
-          setError(
-            err.response?.status === 404
-              ? `No se encontró el paciente con ID ${idPaciente}.`
-              : 'Error al conectar con el servidor para obtener los datos demográficos.'
-          );
+          // Sin conexión y la ficha no está en el equipo: no es un error del servidor.
+          if (esFaltaDeDatosOffline(err)) {
+            setError(MENSAJE_FICHA_NO_GUARDADA);
+          } else {
+            setError(
+              err.response?.status === 404
+                ? `No se encontró el paciente con ID ${idPaciente}.`
+                : 'Error al conectar con el servidor para obtener los datos demográficos.'
+            );
+          }
         }
       } finally {
         if (isMounted) setCargando(false);

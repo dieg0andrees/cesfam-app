@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { apiClient } from '../api/axiosConfig';
 import { calcularEdad, formatearFechaHora } from '../utils/dateUtils';
 import { useAuth } from '../context/AuthContext';
+import { esFaltaDeDatosOffline, MENSAJE_FICHA_NO_GUARDADA } from '../offline/mensajes';
 
 export default function HistorialMedico() {
   const { idPaciente } = useParams();
@@ -52,11 +53,16 @@ export default function HistorialMedico() {
       } catch (err) {
         console.error('Error al cargar historial clínico:', err);
         if (isMounted) {
-          setError(
-            err.response?.status === 404
-              ? `No se encontró información para el paciente N° ${idPaciente}.`
-              : 'Error al conectar con la base de datos para cargar el historial de atenciones.'
-          );
+          // Sin conexión y el historial no está en el equipo: no es un error del servidor.
+          if (esFaltaDeDatosOffline(err)) {
+            setError(MENSAJE_FICHA_NO_GUARDADA);
+          } else {
+            setError(
+              err.response?.status === 404
+                ? `No se encontró información para el paciente N° ${idPaciente}.`
+                : 'Error al conectar con la base de datos para cargar el historial de atenciones.'
+            );
+          }
         }
       } finally {
         if (isMounted) setCargando(false);

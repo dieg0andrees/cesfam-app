@@ -4,6 +4,8 @@ import { useEstadoOffline } from '../../offline/estado';
 import { descargarDatosDelDia, descartarConflicto, listarConflictos } from '../../offline/sincronizacion';
 
 const hora = (ms) => (ms ? new Date(ms).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' }) : null);
+const fechaYHora = (ms) =>
+  new Date(ms).toLocaleString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 const esDeHoy = (ms) => Boolean(ms) && new Date(ms).toDateString() === new Date().toDateString();
 const cambios = (n) => `${n} cambio${n === 1 ? '' : 's'}`;
 
@@ -122,9 +124,14 @@ export default function BarraConexion() {
   if (!enLinea) {
     tono = 'border-amber-300 bg-amber-50 text-amber-900';
     icono = <CloudOff size={16} />;
-    mensaje = esDeHoy(ultimaDescarga)
-      ? `Sin conexión: trabajando con los datos guardados a las ${hora(ultimaDescarga)}.`
-      : 'Sin conexión y sin datos del día guardados en este equipo.';
+    // Una descarga de un día anterior también sirve: incluye la agenda del siguiente día hábil.
+    if (esDeHoy(ultimaDescarga)) {
+      mensaje = `Sin conexión: trabajando con los datos guardados a las ${hora(ultimaDescarga)}.`;
+    } else if (ultimaDescarga) {
+      mensaje = `Sin conexión: trabajando con los datos guardados el ${fechaYHora(ultimaDescarga)}.`;
+    } else {
+      mensaje = 'Sin conexión y sin datos guardados en este equipo.';
+    }
     if (pendientes > 0) mensaje += ` ${cambios(pendientes)} se enviarán al volver la conexión.`;
   } else if (requiereLogin) {
     tono = 'border-rose-300 bg-rose-50 text-rose-800';

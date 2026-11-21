@@ -11,10 +11,41 @@
  * @returns {string} Ej: "2026-11-08"
  */
 export function fechaHoyLocal() {
-  const hoy = new Date();
-  const mes = String(hoy.getMonth() + 1).padStart(2, '0');
-  const dia = String(hoy.getDate()).padStart(2, '0');
-  return `${hoy.getFullYear()}-${mes}-${dia}`;
+  return formatearFechaLocal(new Date());
+}
+
+/**
+ * Fecha LOCAL de un Date con formato "YYYY-MM-DD" (mismo motivo que fechaHoyLocal:
+ * nunca toISOString(), que entrega la fecha en UTC).
+ *
+ * @param {Date} fecha
+ * @returns {string} Ej: "2026-11-23"
+ */
+export function formatearFechaLocal(fecha) {
+  const mes = String(fecha.getMonth() + 1).padStart(2, '0');
+  const dia = String(fecha.getDate()).padStart(2, '0');
+  return `${fecha.getFullYear()}-${mes}-${dia}`;
+}
+
+/**
+ * Días en que el CESFAM atiende (getDay(): 0 domingo … 6 sábado).
+ * Si se empieza a atender los sábados, agregar el 6. Los feriados no se consideran.
+ */
+export const DIAS_DE_ATENCION = [1, 2, 3, 4, 5];
+
+/**
+ * Siguiente día de atención después de `fecha` (viernes → lunes).
+ *
+ * @param {string} fecha "YYYY-MM-DD" (se interpreta en hora local)
+ * @returns {string} "YYYY-MM-DD"
+ */
+export function siguienteDiaHabil(fecha) {
+  const [anio, mes, dia] = fecha.split('-').map(Number);
+  const siguiente = new Date(anio, mes - 1, dia); // local, sin pasar por UTC
+  do {
+    siguiente.setDate(siguiente.getDate() + 1);
+  } while (!DIAS_DE_ATENCION.includes(siguiente.getDay()));
+  return formatearFechaLocal(siguiente);
 }
 
 /**
