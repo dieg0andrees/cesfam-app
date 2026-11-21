@@ -28,7 +28,8 @@ import models.paciente    as paciente_models
 import schemas.cita       as schemas
 from models.admin_catalogos import BoxAtencion
 from database import get_db
-from dependencies import ROLES_PERSONAL, require_roles
+from dependencies import ROLES_PERSONAL, exigir_cita_propia, get_current_user, profesional_restringido, require_roles
+from models.usuario import UsuarioSistema
 
 # RBAC: agenda compartida (Secretaria agenda/recepciona, Matrona atiende).
 router = APIRouter(
@@ -143,9 +144,11 @@ def obtener_citas(
         description="Si es true, devuelve TODA la tabla sin filtrar por fecha. Útil para depuración.",
     ),
     db: Session = Depends(get_db),
+    current_user: UsuarioSistema = Depends(get_current_user),
 ):
     """
     Devuelve las citas con todos los datos relacionados via LEFT OUTER JOIN.
+    La matrona recibe sólo las suyas; la secretaria, las de todos los profesionales.
 
     Modos de uso:
       GET /citas/              → citas de hoy
@@ -179,6 +182,10 @@ def obtener_citas(
 
         query = query.filter(models.Cita.fecha_cita == fecha_consulta)
 
+    restringido = profesional_restringido(current_user)
+    if restringido is not None:
+        query = query.filter(models.Cita.profesional_id == restringido)
+
     citas = query.order_by(models.Cita.hora_cita).all()
     return citas
 
@@ -186,7 +193,11 @@ def obtener_citas(
 # ── GET /citas/{id_cita} ─────────────────────────────────────────────────────
 
 @router.get("/{id_cita}", response_model=schemas.CitaResponse)
-def obtener_cita(id_cita: int, db: Session = Depends(get_db)):
+def obtener_cita(
+    id_cita: int,
+    db: Session = Depends(get_db),
+    current_user: UsuarioSistema = Depends(get_current_user),
+):
     """
     Retorna los datos de una cita médica específica por su ID,
     incluyendo paciente, profesional y estado.
@@ -201,6 +212,7 @@ def obtener_cita(id_cita: int, db: Session = Depends(get_db)):
             status_code=404,
             detail=f"Cita con ID {id_cita} no encontrada.",
         )
+    exigir_cita_propia(cita, current_user)
     return cita
 
 
@@ -214,6 +226,7 @@ def actualizar_estado_cita(
     id_cita: int,
     body: schemas.ActualizarEstadoCita,
     db: Session = Depends(get_db),
+    current_user: UsuarioSistema = Depends(get_current_user),
 ):
     """
     Actualiza el id_estado_cita de una cita médica existente.
@@ -235,6 +248,7 @@ def actualizar_estado_cita(
     cita = db.query(models.Cita).filter(models.Cita.id_cita == id_cita).first()
     if not cita:
         raise HTTPException(status_code=404, detail=f"Cita {id_cita} no encontrada.")
+    exigir_cita_propia(cita, current_user)  # una matrona no cambia citas de otra
 
     # 2. Validar que el nuevo estado existe en la tabla de catálogo de la BD
     estado_id = int(body.nuevo_estado_id)

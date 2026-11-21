@@ -2,12 +2,18 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { apiClient } from '../api/axiosConfig';
 import { useAuth } from '../context/AuthContext';
+import { citasDelProfesional } from '../utils/citasUtils';
+
+// Catálogo estado_cita: 1 Agendada · 2 Recepcionada · 3 En consulta siguen pendientes.
+// 4 Atendida · 5 No asiste · 6 Anulada ya no cuentan.
+const ESTADOS_PENDIENTES = [1, 2, 3];
 
 export default function Home() {
   const { user, isClinico, isSecretaria, switchRole } = useAuth();
   const [citasCount, setCitasCount] = useState(0);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState(null);
+  const idProfesional = user?.id_profesional;
 
   useEffect(() => {
     // Si el rol no es clínico (ej: Secretaria), no se realiza la consulta de citas clínicas
@@ -18,8 +24,11 @@ export default function Home() {
         setCargando(true);
         setError(null);
         const response = await apiClient.get('/citas/');
-        const data = response.data || [];
-        setCitasCount(data.length);
+        // Sólo las citas de esta matrona (antes se contaban las de todos los profesionales).
+        const data = citasDelProfesional(response.data, idProfesional);
+        // Pendientes = las que faltan por atender. Antes se contaban todas las del día,
+        // por eso el número no bajaba al finalizar una consulta.
+        setCitasCount(data.filter((c) => ESTADOS_PENDIENTES.includes(c.id_estado_cita)).length);
       } catch (err) {
         console.error('[Home] Error al cargar citas clínicas:', err);
         setError('No se pudieron obtener las citas desde el servidor.');
@@ -29,7 +38,7 @@ export default function Home() {
     };
 
     cargarDatos();
-  }, [isClinico]);
+  }, [isClinico, idProfesional]);
 
   // Nombre del usuario autenticado (AuthContext: perfil de /api/v1/me o atributos de Cognito).
   // Antes se tomaba del profesional de la primera cita del día, por eso siempre salía el mismo.

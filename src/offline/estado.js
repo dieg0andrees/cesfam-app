@@ -6,6 +6,7 @@ import { useSyncExternalStore } from 'react';
  */
 let estado = {
   activo: false,          // sólo true con sesión de matrona
+  idProfesional: null,    // ficha de la matrona: se descargan sólo sus citas
   enLinea: typeof navigator === 'undefined' ? true : navigator.onLine,
   pendientes: 0,
   conflictos: 0,

@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { apiClient } from '../api/axiosConfig';
+import { useAuth } from '../context/AuthContext';
+import { citasDelProfesional } from '../utils/citasUtils';
 
 // ─────────────────────────────────────────────────────────────
 // CONSTANTES
@@ -202,6 +204,8 @@ function IndicadorLlegada({ nombreEstado, idEstado }) {
 
 export default function PacientesCitados() {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const idProfesional = user?.id_profesional;
 
   const [citas, setCitas]               = useState([]);
   const [cargando, setCargando]         = useState(true);
@@ -221,14 +225,15 @@ export default function PacientesCitados() {
     try {
       setError(null);
       const response = await apiClient.get('/citas/');
-      setCitas(response.data);
+      // Sólo las citas de esta matrona (GET /citas/ trae las de todos los profesionales).
+      setCitas(citasDelProfesional(response.data, idProfesional));
     } catch (err) {
       console.error('[PacientesCitados] Error al obtener citas:', err);
       setError('No se pudo conectar con el servidor. Reintentando…');
     } finally {
       setCargando(false);
     }
-  }, []);
+  }, [idProfesional]);
 
   useEffect(() => {
     // Carga inicial (muestra spinner solo la primera vez)
@@ -376,9 +381,8 @@ export default function PacientesCitados() {
         <div className="page-title-group">
           <h1 className="page-title">
             Pacientes citados de{' '}
-            {citas[0]?.profesional
-              ? `${citas[0].profesional.nombres} ${citas[0].profesional.apellidos}`
-              : '…'}
+            {/* Nombre de la sesión: antes se tomaba de la primera cita, que podía ser de otra matrona */}
+            {user?.nombre || user?.name || '…'}
           </h1>
           <span className="page-subtitle">
             Listado oficial de atenciones citadas para hoy. Se actualiza automáticamente cada{' '}

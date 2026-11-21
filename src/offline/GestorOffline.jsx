@@ -28,7 +28,7 @@ export default function GestorOffline() {
       return undefined;
     }
     let vigente = true;
-    actualizarEstado({ activo: true });
+    actualizarEstado({ activo: true, idProfesional: user.id_profesional ?? null });
     if (!user.sinConexion) guardarPerfilOffline(user);
 
     (async () => {

@@ -1,4 +1,5 @@
 import { apiClient } from '../api/axiosConfig';
+import { citasDelProfesional } from '../utils/citasUtils';
 import { db } from './db';
 import { esErrorDeRed, refrescarContadores } from './adaptadorOffline';
 import { actualizarEstado, marcarEnLinea, marcarSinConexion, obtenerEstado } from './estado';
@@ -132,7 +133,8 @@ export function descargarDatosDelDia() {
 
       const respuestaCitas = await apiClient.get('/citas/');
       if (respuestaCitas.offline) return false;
-      const citas = Array.isArray(respuestaCitas.data) ? respuestaCitas.data : [];
+      // Sólo se guardan en el equipo las fichas de las pacientes de esta matrona.
+      const citas = citasDelProfesional(respuestaCitas.data, obtenerEstado().idProfesional);
       const pacientes = [...new Set(citas.map((c) => c.paciente_id).filter(Boolean))];
 
       const tareas = [

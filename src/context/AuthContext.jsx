@@ -99,6 +99,8 @@ async function construirUsuario(cognitoUser, session) {
     rol,
     rolNombre: perfil.rol?.nombre,
     id_usuario: perfil.id_usuario,
+    // Ficha de profesional vinculada: con ella cada matrona ve sólo sus citas.
+    id_profesional: perfil.profesional?.id_profesional ?? null,
     tipo_usuario: perfil.tipo_usuario,
   };
 }

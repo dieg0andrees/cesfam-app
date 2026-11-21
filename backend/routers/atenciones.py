@@ -2,13 +2,14 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from database import get_db
-from dependencies import ROLES_CLINICOS, require_roles
+from dependencies import ROLES_CLINICOS, exigir_cita_propia, get_current_user, require_roles
 from models.atencion_clinica import AtencionClinica
 from models.admin_catalogos import TipoExamen
 from models.cita import Cita
 from models.derivacion import Derivacion, DestinoDerivacion
 from models.orden_examen import OrdenExamen, OrdenExamenDetalle
 from models.receta import Farmaco, Receta, RecetaDetalle
+from models.usuario import UsuarioSistema
 from schemas.atencion import AtencionCompletaCreate, AtencionCreate, AtencionResponse
 
 ESTADO_ATENDIDA = 4  # catálogo estado_cita (routers/citas.py)
@@ -21,7 +22,11 @@ router = APIRouter(
 )
 
 @router.post("/", response_model=AtencionResponse, status_code=status.HTTP_201_CREATED)
-def crear_atencion(atencion: AtencionCreate, db: Session = Depends(get_db)) -> AtencionClinica:
+def crear_atencion(
+    atencion: AtencionCreate,
+    db: Session = Depends(get_db),
+    current_user: UsuarioSistema = Depends(get_current_user),
+) -> AtencionClinica:
     """
     Registra una nueva atención clínica asociada a una cita médica existente.
     Garantiza la relación 1 a 1 mediante verificaciones previas.
@@ -33,6 +38,7 @@ def crear_atencion(atencion: AtencionCreate, db: Session = Depends(get_db)) -> A
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Cita con ID {atencion.id_cita} no encontrada."
         )
+    exigir_cita_propia(cita_existente, current_user)
 
     # 2. Verificar si ya existe una atención para esta cita (Relación 1 a 1)
     atencion_existente = db.query(AtencionClinica).filter(AtencionClinica.id_cita == atencion.id_cita).first()
@@ -65,6 +71,7 @@ def crear_atencion_completa(
     data: AtencionCompletaCreate,
     response: Response,
     db: Session = Depends(get_db),
+    current_user: UsuarioSistema = Depends(get_current_user),
 ) -> AtencionClinica:
     """
     Registra la atención, la receta, la orden de exámenes, las derivaciones y el
@@ -87,6 +94,7 @@ def crear_atencion_completa(
     cita = db.get(Cita, data.id_cita)
     if cita is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Cita con ID {data.id_cita} no encontrada.")
+    exigir_cita_propia(cita, current_user)
     if db.query(AtencionClinica.id_atencion).filter(AtencionClinica.id_cita == data.id_cita).first():
         raise HTTPException(
             status.HTTP_409_CONFLICT,

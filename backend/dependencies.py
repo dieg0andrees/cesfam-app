@@ -123,3 +123,36 @@ class require_roles:  # noqa: N801 — se usa como función: Depends(require_rol
 
     def __repr__(self) -> str:
         return f"require_roles({self.roles_permitidos!r})"
+
+
+# ─── Alcance de la matrona: sólo sus propias citas ─────────────────────────────
+
+# Matrona sin ficha de profesional vinculada: no ve ninguna cita (ningún id real es -1).
+SIN_FICHA_PROFESIONAL = -1
+
+
+def profesional_restringido(usuario: UsuarioSistema) -> int | None:
+    """
+    Qué citas puede ver y modificar el usuario.
+
+      None → todas (Secretaria agenda y recepciona las de todos; Administrador).
+      int  → sólo las de ese profesional (Matrona: las agendadas a su nombre).
+    """
+    nombre_rol = usuario.rol.nombre if usuario.rol else ""
+    if nombre_rol.strip().casefold() != ROL_MATRONA.casefold():
+        return None
+    return usuario.profesional.id_profesional if usuario.profesional else SIN_FICHA_PROFESIONAL
+
+
+def exigir_cita_propia(cita, usuario: UsuarioSistema) -> None:
+    """
+    404 si la cita es de otra matrona. Se responde como "no encontrada" (no 403)
+    para no revelar citas ajenas, y porque la sincronización offline trata el 403
+    como sesión inválida y detendría la cola.
+    """
+    restringido = profesional_restringido(usuario)
+    if restringido is not None and cita.profesional_id != restringido:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Cita {cita.id_cita} no encontrada entre las citas de esta profesional.",
+        )
