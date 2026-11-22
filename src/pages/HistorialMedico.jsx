@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { apiClient } from '../api/axiosConfig';
-import { calcularEdad, formatearFechaHora } from '../utils/dateUtils';
+import { calcularEdad, formatearFecha, formatearHora } from '../utils/dateUtils';
 import { useAuth } from '../context/AuthContext';
 import { esFaltaDeDatosOffline, MENSAJE_FICHA_NO_GUARDADA } from '../offline/mensajes';
 
@@ -300,8 +300,12 @@ export default function HistorialMedico() {
                           </span>
                         </div>
                         <span className="text-xs text-slate-500 block mt-0.5">
-                          📅 {formatearFechaHora(atencion.fecha_atencion)}
-                          {atencion.hora_cita ? ` (${atencion.hora_cita} hrs)` : ''}
+                          {/* Fecha · hora agendada de la cita · hora en que se registró la atención */}
+                          📅 {formatearFecha(atencion.fecha_atencion)}
+                          {atencion.hora_cita ? ` · Cita ${atencion.hora_cita} hrs` : ''}
+                          {formatearHora(atencion.fecha_atencion)
+                            ? ` · Registrada ${formatearHora(atencion.fecha_atencion)}`
+                            : ''}
                           {' • '}
                           <span className="text-slate-700 font-medium">
                             👨‍⚕️ {atencion.profesional_nombre} ({atencion.profesional_especialidad || 'Matrona'})

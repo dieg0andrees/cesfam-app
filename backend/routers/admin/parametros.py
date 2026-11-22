@@ -27,7 +27,7 @@ VALORES_INICIALES = {
 }
 
 
-def _obtener_o_crear(db: Session) -> ParametrosCesfam:
+def obtener_o_crear_parametros(db: Session) -> ParametrosCesfam:
     parametros = db.get(ParametrosCesfam, ID_PARAMETROS)
     if parametros is None:
         parametros = ParametrosCesfam(id_parametros=ID_PARAMETROS, **VALORES_INICIALES)
@@ -39,12 +39,12 @@ def _obtener_o_crear(db: Session) -> ParametrosCesfam:
 
 @router.get("", response_model=ParametrosCesfamResponse, summary="Obtener parámetros del CESFAM")
 def obtener_parametros(db: Session = Depends(get_db)):
-    return _obtener_o_crear(db)
+    return obtener_o_crear_parametros(db)
 
 
 @router.put("", response_model=ParametrosCesfamResponse, summary="Actualizar parámetros del CESFAM")
 def actualizar_parametros(data: ParametrosCesfamUpdate, db: Session = Depends(get_db)):
-    parametros = _obtener_o_crear(db)
+    parametros = obtener_o_crear_parametros(db)
     for campo, valor in data.model_dump().items():
         setattr(parametros, campo, valor)
     db.commit()

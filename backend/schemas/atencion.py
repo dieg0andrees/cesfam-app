@@ -11,6 +11,7 @@ from typing import Annotated
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from schemas.derivacion import DerivacionCreate
+from schemas.fechas import FechaHoraUTC
 from schemas.examen import OrdenExamenDetalleCreate
 from schemas.receta import RecetaDetalleCreate
 
@@ -36,7 +37,7 @@ class AtencionResponse(AtencionBase):
     """Schema de respuesta: incluye ID, timestamps y estado de sincronización."""
     id_atencion:       int
     sincronizado_nube: bool          = False
-    fecha_registro:    datetime | None = None
+    fecha_registro:    FechaHoraUTC | None = None  # UTC: ver schemas/fechas.py
     uuid_cliente:      str | None      = None
 
     model_config = ConfigDict(from_attributes=True, extra="ignore")

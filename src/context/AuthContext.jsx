@@ -351,28 +351,6 @@ export function AuthProvider({ children }) {
     limpiarDatosLocales();
   }, []);
 
-  /**
-   * Alternar rol en tiempo de ejecución (útil para auditoría y pruebas de interfaz).
-   * Solo funciona en desarrollo (npm run dev): en el build de producción el rol
-   * siempre es el que entrega el backend. Aun en desarrollo, solo cambia lo que
-   * muestra la interfaz; la API sigue validando el rol real de la base de datos.
-   */
-  const switchRole = useCallback((newRoleKey) => {
-    if (!import.meta.env.DEV) {
-      console.warn('[AuthContext] switchRole está deshabilitado fuera del modo desarrollo.');
-      return;
-    }
-    const targetKey = String(newRoleKey).toLowerCase();
-    setUser((prevUser) => {
-      if (!prevUser) return null;
-      return {
-        ...prevUser,
-        role: targetKey,
-        rol: targetKey,
-      };
-    });
-  }, []);
-
   const userRole = (user?.rol || user?.role || '').toLowerCase();
   const isClinico = CLINICAL_ROLES.includes(userRole);
   const isSecretaria = ADMINISTRATIVE_ROLES.includes(userRole);
@@ -396,7 +374,6 @@ export function AuthProvider({ children }) {
     completeNewPasswordChallenge,
     logout,
     sessionError,
-    switchRole,
     hasRole,
     isClinico,
     isSecretaria,

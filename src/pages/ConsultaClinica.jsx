@@ -6,6 +6,8 @@ import SelectorFarmacos from '../components/consulta/SelectorFarmacos';
 import PlantillasAnamnesis from '../components/consulta/PlantillasAnamnesis';
 import SelectorDerivaciones from '../components/consulta/SelectorDerivaciones';
 import { generarUuid } from '../offline/uuid';
+import DocumentosImpresion from '../components/consulta/DocumentosImpresion';
+import { armarDocumentos } from '../components/consulta/armarDocumentos';
 
 // Categorías del catálogo de tipos de examen (mismas claves que el mantenedor del portal admin)
 const CATEGORIAS_EXAMEN = [
@@ -74,6 +76,36 @@ export default function ConsultaClinica(props) {
 
   // Modal de Confirmación de Impresión
   const [mostrarModalImpresion, setMostrarModalImpresion] = useState(false);
+  // Documentos imprimibles de la atención finalizada y los marcados para imprimir.
+  const [documentosImpresion, setDocumentosImpresion] = useState([]);
+  const [seleccionImpresion, setSeleccionImpresion] = useState(new Set());
+  const [fechaAtencion, setFechaAtencion] = useState(() => new Date());
+  const [folioAtencion, setFolioAtencion] = useState('');
+  // Encabezado de los documentos impresos (Parámetros del CESFAM).
+  const [datosCesfam, setDatosCesfam] = useState(null);
+
+  const alternarDocumento = (clave) => {
+    setSeleccionImpresion((prev) => {
+      const siguiente = new Set(prev);
+      if (siguiente.has(clave)) siguiente.delete(clave);
+      else siguiente.add(clave);
+      return siguiente;
+    });
+  };
+
+  // Datos del CESFAM para el encabezado de los documentos. Si fallan, se imprime "CESFAM".
+  useEffect(() => {
+    let vigente = true;
+    apiClient
+      .get('/catalogos/cesfam/')
+      .then((res) => {
+        if (vigente) setDatosCesfam(res.data);
+      })
+      .catch((err) => console.warn('[ConsultaClinica] Sin datos del CESFAM para imprimir:', err?.message));
+    return () => {
+      vigente = false;
+    };
+  }, []);
 
   // Modal de Exámenes de Laboratorio
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -423,6 +455,22 @@ export default function ConsultaClinica(props) {
         } catch {
           // ignore
         }
+
+        // Documentos imprimibles de esta atención (sólo los que tienen contenido), todos marcados.
+        const documentos = armarDocumentos({
+          farmacos: farmacosRecetados,
+          otrosMedicamentos: recetaMedica,
+          indicaciones: planTratamiento,
+          examenes: examenesConfirmados,
+          otrosExamenes: ordenesExamen,
+          derivaciones: derivacionesSeleccionadas,
+          otrasDerivaciones: derivaciones,
+        });
+        setDocumentosImpresion(documentos);
+        setSeleccionImpresion(new Set(documentos.map((d) => d.clave)));
+        setFechaAtencion(new Date());
+        // Folio impreso: primeros 8 caracteres del identificador de la atención (uuid_cliente).
+        setFolioAtencion(uuidAtencion.current.slice(0, 8).toUpperCase());
 
         // Abrir modal de confirmación de impresión
         setMostrarModalImpresion(true);
@@ -1055,9 +1103,44 @@ export default function ConsultaClinica(props) {
             <div className="modal-body" style={{ padding: '1.5rem 1rem' }}>
               <p style={{ fontSize: '0.95rem', color: 'var(--text-main)', margin: 0, lineHeight: '1.5' }}>
                 La atención clínica ha sido registrada en el sistema y la cita fue marcada como <strong>Atendida</strong>.
-                <br /><br />
-                ¿Desea imprimir los documentos generados (Receta, Órdenes, Derivaciones) antes de volver al panel?
               </p>
+
+              {documentosImpresion.length === 0 ? (
+                <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', margin: '1rem 0 0' }}>
+                  Esta atención no generó documentos para imprimir (receta, exámenes ni derivaciones).
+                </p>
+              ) : (
+                <>
+                  <p style={{ fontSize: '0.95rem', color: 'var(--text-main)', margin: '1rem 0 0.5rem' }}>
+                    Seleccione los documentos que desea imprimir (uno por hoja):
+                  </p>
+                  {/* Sólo aparecen los documentos que la atención generó */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', textAlign: 'left' }}>
+                    {documentosImpresion.map((doc) => (
+                      <label
+                        key={doc.clave}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '0.6rem',
+                          padding: '0.5rem 0.75rem',
+                          border: '1px solid var(--border-color, #e2e8f0)',
+                          borderRadius: '8px',
+                          cursor: 'pointer',
+                          fontSize: '0.9rem',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={seleccionImpresion.has(doc.clave)}
+                          onChange={() => alternarDocumento(doc.clave)}
+                        />
+                        <span>{doc.etiqueta}</span>
+                      </label>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
             <div className="modal-footer" style={{ justifyContent: 'center', gap: '0.75rem' }}>
               <button 
@@ -1068,20 +1151,37 @@ export default function ConsultaClinica(props) {
               >
                 Volver a Pacientes Citados
               </button>
-              <button 
-                type="button" 
-                className="btn-action btn-action-primary"
-                style={{ fontSize: '0.85rem', padding: '0.5rem 1.25rem' }}
-                onClick={() => {
-                  window.print();
-                  navigate('/citados');
-                }}
-              >
-                Sí, Imprimir y Volver
-              </button>
+              {documentosImpresion.length > 0 && (
+                <button
+                  type="button"
+                  className="btn-action btn-action-primary"
+                  style={{ fontSize: '0.85rem', padding: '0.5rem 1.25rem' }}
+                  disabled={seleccionImpresion.size === 0}
+                  onClick={() => {
+                    // Imprime sólo las hojas seleccionadas (DocumentosImpresion), no la pantalla.
+                    window.print();
+                    navigate('/citados');
+                  }}
+                >
+                  Imprimir seleccionados y volver
+                </button>
+              )}
             </div>
           </div>
         </div>
+      )}
+
+      {/* Hojas para imprimir: no se ven en pantalla, sólo al imprimir */}
+      {mostrarModalImpresion && (
+        <DocumentosImpresion
+          documentos={documentosImpresion.filter((d) => seleccionImpresion.has(d.clave))}
+          cesfam={datosCesfam}
+          paciente={cita?.paciente}
+          profesional={cita?.profesional}
+          diagnostico={diagnostico.trim()}
+          fecha={fechaAtencion}
+          folio={folioAtencion}
+        />
       )}
     </div>
   );

@@ -104,7 +104,13 @@ export async function descartarConflicto(id) {
 
 // ── Descarga de los datos del día ────────────────────────────────────────────
 
-const CATALOGOS = ['/recetas/farmacos/', '/examenes/tipos/', '/derivaciones/destinos/', '/plantillas-anamnesis/'];
+const CATALOGOS = [
+  '/recetas/farmacos/',
+  '/examenes/tipos/',
+  '/derivaciones/destinos/',
+  '/plantillas-anamnesis/',
+  '/catalogos/cesfam/', // encabezado de los documentos impresos
+];
 
 async function enLotes(tareas, tamano) {
   const resultados = [];

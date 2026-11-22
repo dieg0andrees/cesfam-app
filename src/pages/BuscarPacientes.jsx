@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { MENSAJE_BUSQUEDA_OFFLINE, MENSAJE_BUSQUEDA_OFFLINE_VACIA } from '../offline/mensajes';
 
 export default function BuscarPacientes() {
-  const { user, isClinico, switchRole } = useAuth();
+  const { user, isClinico } = useAuth();
 
   // Estados del Buscador
   const [searchQuery, setSearchQuery] = useState('');
@@ -18,14 +18,6 @@ export default function BuscarPacientes() {
   const [resultadosOffline, setResultadosOffline] = useState(false);
 
   const userRole = user?.rol || user?.role || 'Secretaria';
-
-  // Simulación de entorno de depuración / QA para pruebas de RBAC
-  const isDevMode = import.meta.env.DEV ?? true;
-
-  // Conmutador interactivo para pruebas de roles en modo desarrollo
-  const handleCambiarRol = (nuevoRol) => {
-    switchRole(nuevoRol);
-  };
 
   // ── Conexión a GET /pacientes/buscar?q=... ───────────────────────────────
   const fetchPacientes = useCallback(async (queryTerm = '') => {
@@ -105,50 +97,6 @@ export default function BuscarPacientes() {
           <span>Volver al Inicio</span>
         </Link>
       </div>
-
-      {/* ── 3. Aislamiento del Switch de Roles (Modo Desarrollador / Debug) ─ */}
-      {isDevMode && (
-        <div className="mb-4 p-3 bg-amber-50/95 border border-amber-300 rounded-2xl shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-amber-200 text-amber-900 font-bold uppercase tracking-wider text-[10px] border border-amber-300">
-              🛠️ QA / DEBUG TOOL
-            </span>
-            <span className="text-amber-900 font-medium">
-              Simulador de Roles de Sesión (Herramienta local para verificar RBAC sin reiniciar sesión):
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <span className="text-amber-800 font-bold text-[11px]">Rol simulado:</span>
-            <div className="inline-flex rounded-lg border border-amber-300 p-0.5 bg-white shadow-2xs">
-              <button
-                type="button"
-                onClick={() => handleCambiarRol('Secretaria')}
-                className={`px-3 py-1 rounded-md font-bold text-xs transition-all ${
-                  !isClinico
-                    ? 'bg-sky-500 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-                title="Simular Secretaria: Solo acceso a Ficha Demográfica pública"
-              >
-                Secretaria
-              </button>
-              <button
-                type="button"
-                onClick={() => handleCambiarRol('Matrona')}
-                className={`px-3 py-1 rounded-md font-bold text-xs transition-all ${
-                  isClinico
-                    ? 'bg-rose-500 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-                title="Simular Matrona: Acceso completo a Ficha Demográfica e Historial Médico privado"
-              >
-                Matrona
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* ── Search and Filters Card ─────────────────────────────────── */}
       <div className="search-card">

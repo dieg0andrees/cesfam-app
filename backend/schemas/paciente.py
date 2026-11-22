@@ -4,6 +4,8 @@ schemas/paciente.py — Schemas Pydantic de Paciente actualizados con Catálogos
 from datetime import date, datetime
 from pydantic import BaseModel, ConfigDict
 
+from schemas.fechas import FechaHoraUTC
+
 
 # ── Schemas auxiliares inline de Catálogos (evita importación circular) ───────────
 
@@ -70,7 +72,7 @@ class PacienteResponse(PacienteBase):
 
 class PacienteBusquedaResponse(PacienteResponse):
     """Schema para resultados de búsqueda de pacientes con datos de última atención."""
-    ultima_atencion:  datetime | date | str | None = None
+    ultima_atencion:  FechaHoraUTC | date | str | None = None  # UTC: ver schemas/fechas.py
     total_atenciones: int = 0
     estado_ficha:     str = "Activa"
 
@@ -81,7 +83,7 @@ class HistorialAtencionResponse(BaseModel):
     """Schema para cada registro clínico del historial médico de un paciente."""
     id_atencion:              int
     id_cita:                  int
-    fecha_atencion:           datetime | date | str | None = None
+    fecha_atencion:           FechaHoraUTC | date | str | None = None  # UTC: ver schemas/fechas.py
     hora_cita:                str | None = None
     motivo_consulta:          str | None = None
     anamnesis_actual:         str | None = None

@@ -68,7 +68,7 @@ export function siguienteDiaHabil(fecha) {
 export function calcularEdad(fechaNacimiento) {
   if (!fechaNacimiento) return '--';
 
-  const fechaNac = new Date(fechaNacimiento);
+  const fechaNac = leerFecha(fechaNacimiento);
   if (isNaN(fechaNac.getTime())) return '--';
 
   const hoy = new Date();
@@ -127,7 +127,7 @@ export function calcularEdad(fechaNacimiento) {
  */
 export function formatearFecha(fechaStr) {
   if (!fechaStr) return 'Sin registros';
-  const fecha = new Date(fechaStr);
+  const fecha = leerFecha(fechaStr);
   if (isNaN(fecha.getTime())) return String(fechaStr);
   return fecha.toLocaleDateString('es-CL', {
     day: '2-digit',
@@ -143,7 +143,7 @@ export function formatearFecha(fechaStr) {
  */
 export function formatearFechaHora(fechaStr) {
   if (!fechaStr) return '--';
-  const fecha = new Date(fechaStr);
+  const fecha = leerFecha(fechaStr);
   if (isNaN(fecha.getTime())) return String(fechaStr);
   return fecha.toLocaleString('es-CL', {
     day: '2-digit',
@@ -152,4 +152,34 @@ export function formatearFechaHora(fechaStr) {
     hour: '2-digit',
     minute: '2-digit'
   });
+}
+
+/**
+ * Hora local HH:MM de una fecha con hora (ej. "2026-11-09T16:13:03Z" → "13:13" en Chile).
+ * Devuelve null si el valor es sólo una fecha ("2026-11-09"): no tiene hora que mostrar.
+ * @param {string | Date} fechaStr
+ * @returns {string | null}
+ */
+export function formatearHora(fechaStr) {
+  if (!fechaStr || esSoloFecha(fechaStr)) return null;
+  const fecha = leerFecha(fechaStr);
+  if (isNaN(fecha.getTime())) return null;
+  return fecha.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+}
+
+const esSoloFecha = (valor) => typeof valor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(valor);
+
+/**
+ * Convierte el valor de la API en Date. Una fecha sin hora ("1995-04-12") se lee como
+ * fecha LOCAL: new Date("1995-04-12") la toma como medianoche UTC, que en Chile es el
+ * día anterior (la fecha de nacimiento se veía un día antes y la edad salía corrida).
+ * @param {string | Date} valor
+ * @returns {Date}
+ */
+function leerFecha(valor) {
+  if (esSoloFecha(valor)) {
+    const [anio, mes, dia] = valor.split('-').map(Number);
+    return new Date(anio, mes - 1, dia);
+  }
+  return new Date(valor);
 }

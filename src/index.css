@@ -1355,3 +1355,158 @@ body {
   }
 }
 
+
+/* ════════════════════════════════════════════════════════════════════
+   IMPRESIÓN DE DOCUMENTOS DE LA CONSULTA (receta, exámenes, derivaciones)
+   La zona de impresión no se ve en pantalla; al imprimir se oculta la app
+   y se imprime una hoja por documento (components/consulta/DocumentosImpresion).
+   ════════════════════════════════════════════════════════════════════ */
+.zona-impresion {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: letter;
+    margin: 15mm;
+  }
+
+  body {
+    background: #fff !important;
+  }
+
+  body > *:not(.zona-impresion) {
+    display: none !important;
+  }
+
+  .zona-impresion {
+    display: block;
+    color: #000;
+    font-size: 11.5pt;
+    line-height: 1.45;
+  }
+
+  .hoja-impresion {
+    display: flex;
+    flex-direction: column;
+    min-height: 245mm;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .hoja-impresion:last-child {
+    break-after: auto;
+    page-break-after: auto;
+  }
+}
+
+.impresion-encabezado {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 1rem;
+  border-bottom: 2px solid #000;
+  padding-bottom: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.impresion-cesfam {
+  font-size: 14pt;
+  font-weight: 700;
+}
+
+.impresion-detalle {
+  font-size: 9.5pt;
+  color: #333;
+}
+
+.impresion-derecha {
+  text-align: right;
+}
+
+.impresion-titulo {
+  grid-column: 1 / -1;
+  margin: 0.6rem 0 0;
+  font-size: 15pt;
+  font-weight: 700;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.impresion-datos {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1rem;
+  font-size: 10.5pt;
+}
+
+.impresion-datos th,
+.impresion-datos td {
+  border: 1px solid #999;
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+}
+
+.impresion-datos th {
+  width: 14%;
+  background: #f1f1f1;
+  font-weight: 600;
+}
+
+.impresion-cuerpo {
+  flex: 1;
+}
+
+.impresion-parrafo {
+  margin: 0 0 0.6rem;
+}
+
+.impresion-lista {
+  margin: 0 0 0.8rem 1.25rem;
+  padding: 0;
+}
+
+.impresion-lista li {
+  margin-bottom: 0.5rem;
+}
+
+.impresion-casillas {
+  list-style: none;
+  margin-left: 0;
+}
+
+.impresion-casillas li::before {
+  content: '☐ ';
+}
+
+.impresion-nota {
+  font-style: italic;
+  font-size: 10pt;
+}
+
+.impresion-bloque {
+  margin-bottom: 0.8rem;
+}
+
+.impresion-texto {
+  white-space: pre-wrap;
+  margin-top: 0.2rem;
+}
+
+.impresion-urgente {
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.impresion-firma {
+  margin-top: 2.5rem;
+  margin-left: auto;
+  width: 60%;
+  text-align: center;
+  font-size: 10.5pt;
+}
+
+.impresion-linea-firma {
+  border-top: 1px solid #000;
+  margin-bottom: 0.3rem;
+}

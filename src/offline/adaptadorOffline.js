@@ -36,6 +36,7 @@ const RUTAS_CACHE = [
   { re: /^\/examenes\/tipos\/?$/ },
   { re: /^\/derivaciones\/destinos\/?$/ },
   { re: /^\/plantillas-anamnesis\/?$/ },
+  { re: /^\/catalogos\/cesfam\/?$/ }, // encabezado de los documentos impresos
 ];
 
 const RUTAS_COLA = [

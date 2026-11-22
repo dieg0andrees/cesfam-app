@@ -9,7 +9,7 @@ import { citasDelProfesional } from '../utils/citasUtils';
 const ESTADOS_PENDIENTES = [1, 2, 3];
 
 export default function Home() {
-  const { user, isClinico, isSecretaria, switchRole } = useAuth();
+  const { user, isClinico, isSecretaria } = useAuth();
   const [citasCount, setCitasCount] = useState(0);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState(null);
@@ -48,7 +48,7 @@ export default function Home() {
     <div className="home-container">
 
       {/* ══════════════════════════════════════════════════════
-          BARRA DE CONTEXTO RBAC / SIMULADOR AWS COGNITO
+          BARRA DE CONTEXTO: identidad y rol de la sesión
       ══════════════════════════════════════════════════════ */}
       <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-slate-100/80 border border-slate-200 rounded-2xl text-xs text-slate-600 mb-6">
         <div className="flex items-center gap-2">
@@ -59,34 +59,7 @@ export default function Home() {
           </span>
           <span className="text-slate-400 hidden sm:inline">({user?.email})</span>
         </div>
-
-        <div className="flex items-center gap-2">
-          <span className="text-slate-500 text-[11px] font-medium hidden md:inline">Alternar rol de prueba:</span>
-          <button
-            type="button"
-            onClick={() => switchRole('matrona')}
-            className={`px-3 py-1.5 rounded-xl font-bold transition-all text-xs cursor-pointer ${
-              isClinico
-                ? 'bg-sky-600 text-white shadow-sm ring-2 ring-sky-600/30'
-                : 'bg-white hover:bg-slate-200 text-slate-700 border border-slate-200'
-            }`}
-            title="Cambiar permisos a Rol Clínico (Matrona)"
-          >
-            🌸 Matrona (Clínico)
-          </button>
-          <button
-            type="button"
-            onClick={() => switchRole('secretaria')}
-            className={`px-3 py-1.5 rounded-xl font-bold transition-all text-xs cursor-pointer ${
-              isSecretaria
-                ? 'bg-[#00a0df] text-white shadow-sm ring-2 ring-[#00a0df]/30'
-                : 'bg-white hover:bg-slate-200 text-slate-700 border border-slate-200'
-            }`}
-            title="Cambiar permisos a Rol Administrativo (Secretaría / SOME)"
-          >
-            📋 Secretaria (SOME)
-          </button>
-        </div>
+        {/* Se quitó el simulador de roles: el rol siempre es el real de la cuenta (/api/v1/me). */}
       </div>
 
       {/* ══════════════════════════════════════════════════════

@@ -566,9 +566,19 @@ export default function PacientesCitados() {
                       {/* ── NOMBRE PACIENTE ─────────────────────────── */}
                       <td>
                         <div style={{ fontWeight: '600', color: isInactive ? 'var(--text-muted)' : 'var(--text-main)' }}>
-                          {cita.paciente
-                            ? `${cita.paciente.nombres} ${cita.paciente.apellidos}`
-                            : 'Paciente no asignado'}
+                          {cita.paciente ? (
+                            // Acceso directo a la ficha clínica (historial) de la paciente.
+                            <Link
+                              to={`/pacientes/${cita.paciente_id ?? cita.paciente.id_paciente}/historial`}
+                              className="no-underline hover:underline"
+                              style={{ color: 'inherit' }}
+                              title="Ver ficha clínica de la paciente"
+                            >
+                              {cita.paciente.nombres} {cita.paciente.apellidos}
+                            </Link>
+                          ) : (
+                            'Paciente no asignado'
+                          )}
                         </div>
                         <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.15rem' }}>
                           {pacienteRut ? `RUT: ${pacienteRut}` : ''}

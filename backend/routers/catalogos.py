@@ -11,7 +11,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from database import get_db
 from dependencies import ROLES_PERSONAL, require_roles
+from pydantic import BaseModel, ConfigDict
 from models.admin_catalogos import BoxAtencion
+from routers.admin.parametros import obtener_o_crear_parametros
 from models.catalogos import (
     Sector, Prevision, EstadoCivil, EstadoCita, RolUsuario, Region, Comuna,
 )
@@ -135,3 +137,19 @@ def listar_box_activos(db: Session = Depends(get_db)):
         .order_by(BoxAtencion.codigo)
         .all()
     )
+
+
+# ─── Datos del CESFAM (sólo lectura; se administran en /api/v1/admin/parametros) ─
+# Para el encabezado de los documentos impresos de la consulta (receta, órdenes,
+# derivaciones). Sólo nombre, dirección y teléfono: el resto es configuración interna.
+
+class DatosCesfamResponse(BaseModel):
+    nombre_cesfam: str
+    direccion:     str
+    telefono:      str
+    model_config = ConfigDict(from_attributes=True)
+
+
+@router.get("/cesfam/", response_model=DatosCesfamResponse, summary="Datos del CESFAM para documentos impresos")
+def obtener_datos_cesfam(db: Session = Depends(get_db)):
+    return obtener_o_crear_parametros(db)
