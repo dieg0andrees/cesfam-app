@@ -6,6 +6,7 @@ Cambios respecto a la versión anterior:
   - Importa todos los modelos nuevos para que create_all los detecte
   - Añade puerto 5174 a CORS origins (para el nuevo servidor Vite con Tailwind)
 """
+import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
@@ -61,6 +62,14 @@ app = FastAPI(
 )
 
 # ── CORS ──────────────────────────────────────────────────────────────────────
+# Orígenes locales + orígenes de producción definidos en backend/.env (CORS_ORIGINS),
+# separados por coma (ej: CORS_ORIGINS=https://cesfam.tudominio.cl).
+_cors_extra = [
+    origen.strip().rstrip("/")
+    for origen in os.getenv("CORS_ORIGINS", "").split(",")
+    if origen.strip()
+]
+
 origins = [
     "http://localhost:5173",    # Vite (puerto por defecto)
     "http://127.0.0.1:5173",
@@ -70,6 +79,7 @@ origins = [
     "http://127.0.0.1:4173",
     "http://localhost:3000",    # React CRA
     "http://localhost:8080",    # PWA móvil / simulador
+    *_cors_extra,
 ]
 
 app.add_middleware(

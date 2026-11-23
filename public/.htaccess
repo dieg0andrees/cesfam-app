@@ -1,0 +1,25 @@
+# Configuración Apache / cPanel para SPA (React Router) + PWA (VitePWA)
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteBase /
+
+  # 1. Forzar HTTPS (requerido por el Service Worker de la PWA)
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !https
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+  # 2. Dejar pasar archivos y directorios reales (JS, CSS, imágenes, sw.js, manifest)
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # 3. Cualquier otra ruta (/admin, /citados, /consulta/1...) la resuelve React Router
+  RewriteRule ^ /index.html [L]
+</IfModule>
+
+# Evitar caché agresivo en el punto de entrada y el Service Worker para recibir actualizaciones
+<IfModule mod_headers.c>
+  <FilesMatch "^(index\.html|sw\.js|registerSW\.js|manifest\.webmanifest)$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+  </FilesMatch>
+</IfModule>

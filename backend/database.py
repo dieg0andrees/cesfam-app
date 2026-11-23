@@ -14,8 +14,10 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 # ─── Carga de variables de entorno ────────────────────────────────────────────
-# Busca el archivo .env en el directorio raíz del backend
-load_dotenv()
+# Ruta absoluta a backend/.env: en cPanel/Passenger el directorio de trabajo
+# puede ser el home del usuario y no la carpeta de la aplicación.
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 DATABASE_URL: str | None = os.getenv("DATABASE_URL")
 
@@ -33,7 +35,6 @@ if DATABASE_URL:
     print(f"[DB] Conectado a PostgreSQL: {DATABASE_URL.split('@')[-1]}")  # No loguea credenciales
 else:
     # SQLite local (desarrollo sin conexión a la nube)
-    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
     db_path = os.path.join(BASE_DIR, "cesfam.db").replace("\\", "/")
     SQLITE_URL = f"sqlite:///{db_path}"
     engine = create_engine(

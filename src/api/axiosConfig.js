@@ -7,8 +7,12 @@ import { crearAdaptadorOffline } from '../offline/adaptadorOffline';
  * CLIENTE AXIOS CON INTERCEPTOR DE AUTENTICACIÓN AWS COGNITO JWT
  * ═════════════════════════════════════════════════════════════════════════════
  */
+// En desarrollo local usa http://127.0.0.1:8000; en producción se define VITE_API_URL
+// (por ejemplo en .env.production antes de ejecutar `npm run build`).
+const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
+
 export const apiClient = axios.create({
-  baseURL: 'http://127.0.0.1:8000',
+  baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
