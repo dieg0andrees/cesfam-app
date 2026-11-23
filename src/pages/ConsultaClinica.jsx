@@ -369,12 +369,6 @@ export default function ConsultaClinica(props) {
     }
     const textoDerivaciones = lineasDerivaciones.join('\n');
 
-    // Consolidación de Recetas e Indicaciones de Tratamiento
-    const recetaConsolidada = [
-      textoReceta ? `Prescripción:\n${textoReceta}` : null,
-      planTratamiento ? `Indicaciones: ${planTratamiento}` : null,
-    ].filter(Boolean).join('\n') || null;
-
     // Consolidación de Órdenes de Exámenes y Laboratorios solicitados
     const examenesConsolidados = [
       ordenesExamen || null,
@@ -389,7 +383,9 @@ export default function ConsultaClinica(props) {
       diagnostico_principal: diagnostico.trim(),
       derivaciones: textoDerivaciones || null,
       ordenes_examen: examenesConsolidados,
-      receta_medica: recetaConsolidada,
+      // La receta lleva sólo los fármacos; las indicaciones van en su propio campo.
+      receta_medica: textoReceta || null,
+      indicaciones: planTratamiento.trim() || null,
     };
 
     // Atención completa en UNA petición y UNA transacción: atención, receta por fármaco,

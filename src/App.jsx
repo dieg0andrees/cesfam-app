@@ -21,6 +21,7 @@ import EspecialidadesPage from './pages/admin/EspecialidadesPage';
 import ParametrosCesfamPage from './pages/admin/ParametrosCesfamPage';
 import UsuariosPage from './pages/admin/UsuariosPage';
 import { AuthProvider, CLINICAL_ROLES, ADMINISTRATIVE_ROLES, useAuth } from './context/AuthContext';
+import { CesfamProvider } from './context/CesfamContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import GestorOffline from './offline/GestorOffline';
 import './App.css';
@@ -37,6 +38,7 @@ function InicioSegunRol() {
 function App() {
   return (
     <AuthProvider>
+      <CesfamProvider>
       {/* Modo sin conexión de la matrona: conexión, datos del día y envío de pendientes */}
       <GestorOffline />
       <BrowserRouter>
@@ -233,6 +235,7 @@ function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
+      </CesfamProvider>
     </AuthProvider>
   );
 }

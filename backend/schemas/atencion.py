@@ -23,7 +23,8 @@ class AtencionBase(BaseModel):
     diagnostico_principal: str
     derivaciones:          str | None = None
     ordenes_examen:        str | None = None
-    receta_medica:         str | None = None  # Campo legacy (texto libre)
+    receta_medica:         str | None = None  # Campo legacy (texto libre): sólo fármacos
+    indicaciones:          str | None = None  # Indicaciones de tratamiento y seguimiento
 
     model_config = ConfigDict(from_attributes=True, extra="ignore")
 

@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from cognito_admin import CognitoAdmin, get_cognito_admin
 from database import get_db
-from dependencies import ROL_ADMINISTRADOR, get_current_user
+from dependencies import ROL_ADMINISTRADOR, ROL_MATRONA, get_current_user
 from models.admin_catalogos import PlantillaAnamnesis
 from models.catalogos import RolUsuario
 from models.paciente import Paciente
@@ -80,6 +80,30 @@ def _es_rol_admin(rol: RolUsuario) -> bool:
     return rol.nombre.strip().casefold() == ROL_ADMINISTRADOR.casefold()
 
 
+def _es_rol_matrona(rol: RolUsuario) -> bool:
+    return rol.nombre.strip().casefold() == ROL_MATRONA.casefold()
+
+
+def _aplicar_regla_profesional(rol: RolUsuario, data: UsuarioAdminUpdate) -> None:
+    """
+    Sólo la Matrona se vincula a una ficha de profesional (obligatoria). El resto de
+    los roles (Secretaria, Administrador, ...) no tiene profesional: se ignora si llega.
+    """
+    if not _es_rol_matrona(rol):
+        data.id_profesional = None
+    elif data.id_profesional is None:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "Una cuenta con rol Matrona debe tener un profesional vinculado.",
+        )
+
+
+def _copiar_nombre_profesional(data: UsuarioAdminUpdate, profesional: Profesional | None) -> None:
+    """El nombre de una cuenta vinculada se toma siempre de la ficha del profesional."""
+    if profesional is not None:
+        data.nombres, data.apellidos = profesional.nombres, profesional.apellidos
+
+
 def eliminar_cuenta(db: Session, usuario: UsuarioSistema, cognito: CognitoAdmin) -> None:
     """
     Borra físicamente una cuenta (BD + Cognito) SIN confirmar la transacción:
@@ -132,8 +156,10 @@ def crear_usuario(
 ):
     # 1. Validaciones locales antes de tocar AWS
     validar_unico(db, UsuarioSistema.email, data.email, f"Ya existe un usuario con el correo {data.email}.")
-    _rol_o_422(db, data.id_rol)
+    rol = _rol_o_422(db, data.id_rol)
+    _aplicar_regla_profesional(rol, data)
     profesional = _profesional_disponible(db, data.id_profesional) if data.id_profesional else None
+    _copiar_nombre_profesional(data, profesional)
 
     # 2. Cognito (si falla, no se guardó nada todavía)
     cognito.crear_usuario(data.email, data.nombres, data.apellidos)
@@ -181,14 +207,20 @@ def actualizar_usuario(
     if usuario.id_usuario == current_user.id_usuario and not _es_rol_admin(rol):
         raise HTTPException(status.HTTP_409_CONFLICT, "No puede quitarse su propio rol de Administrador.")
 
+    _aplicar_regla_profesional(rol, data)
+
     # Cambio de profesional vinculado (primero se libera el anterior por la restricción UNIQUE)
     id_actual = usuario.profesional.id_profesional if usuario.profesional else None
+    profesional = usuario.profesional
     if data.id_profesional != id_actual:
         if usuario.profesional is not None:
             usuario.profesional.id_usuario = None
             db.flush()
+        profesional = None
         if data.id_profesional is not None:
-            _profesional_disponible(db, data.id_profesional, usuario.id_usuario).id_usuario = usuario.id_usuario
+            profesional = _profesional_disponible(db, data.id_profesional, usuario.id_usuario)
+            profesional.id_usuario = usuario.id_usuario
+    _copiar_nombre_profesional(data, profesional)
 
     cambio_nombre = (usuario.nombres, usuario.apellidos) != (data.nombres, data.apellidos)
     usuario.nombres, usuario.apellidos, usuario.id_rol = data.nombres, data.apellidos, data.id_rol

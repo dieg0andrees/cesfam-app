@@ -91,6 +91,7 @@ class HistorialAtencionResponse(BaseModel):
     derivaciones:             str | None = None
     ordenes_examen:           str | None = None
     receta_medica:            str | None = None
+    indicaciones:             str | None = None
     profesional_nombre:       str | None = None
     profesional_especialidad: str | None = None
     estado_cita:              str | None = None

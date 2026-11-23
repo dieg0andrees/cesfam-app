@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Outlet, Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useCesfam } from '../context/CesfamContext';
 import { useEstadoOffline } from '../offline/estado';
 import BarraConexion from '../components/offline/BarraConexion';
 
@@ -8,6 +9,7 @@ export default function MainLayout() {
   const navigate = useNavigate();
   const [currentTime, setCurrentTime] = useState(new Date());
   const { user, logout } = useAuth();
+  const { parametros } = useCesfam();
   const { activo: modoOffline, pendientes } = useEstadoOffline();
 
   useEffect(() => {
@@ -55,7 +57,7 @@ export default function MainLayout() {
             <div className="brand-icon">
               <span>♀</span>
             </div>
-            <span className="brand-name">CESFAM • Gestión Clínica</span>
+            <span className="brand-name">{parametros?.nombre_cesfam || 'CESFAM'} • Gestión Clínica</span>
           </Link>
         </div>
 

@@ -140,16 +140,20 @@ def listar_box_activos(db: Session = Depends(get_db)):
 
 
 # ─── Datos del CESFAM (sólo lectura; se administran en /api/v1/admin/parametros) ─
-# Para el encabezado de los documentos impresos de la consulta (receta, órdenes,
-# derivaciones). Sólo nombre, dirección y teléfono: el resto es configuración interna.
+# Usados en el encabezado de la app, los documentos impresos (receta, órdenes,
+# derivaciones) y la generación de bloques horarios al agendar citas.
 
 class DatosCesfamResponse(BaseModel):
-    nombre_cesfam: str
-    direccion:     str
-    telefono:      str
+    nombre_cesfam:         str
+    direccion:             str
+    telefono:              str
+    correo_contacto:       str
+    hora_inicio:           str
+    hora_termino:          str
+    duracion_cita_minutos: int
     model_config = ConfigDict(from_attributes=True)
 
 
-@router.get("/cesfam/", response_model=DatosCesfamResponse, summary="Datos del CESFAM para documentos impresos")
+@router.get("/cesfam/", response_model=DatosCesfamResponse, summary="Datos y horario del CESFAM")
 def obtener_datos_cesfam(db: Session = Depends(get_db)):
     return obtener_o_crear_parametros(db)

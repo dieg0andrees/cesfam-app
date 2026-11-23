@@ -89,6 +89,7 @@ function ModalConflictos({ onCerrar }) {
                     `Diagnóstico: ${c.datos?.diagnostico_principal || '—'}`,
                     `Anamnesis:\n${c.datos?.anamnesis_actual || '—'}`,
                     c.datos?.receta_medica ? `Receta:\n${c.datos.receta_medica}` : null,
+                    c.datos?.indicaciones ? `Indicaciones:\n${c.datos.indicaciones}` : null,
                     c.datos?.ordenes_examen ? `Exámenes:\n${c.datos.ordenes_examen}` : null,
                     c.datos?.derivaciones ? `Derivaciones:\n${c.datos.derivaciones}` : null,
                   ]

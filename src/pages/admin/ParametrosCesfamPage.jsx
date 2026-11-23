@@ -3,6 +3,7 @@ import { Clock, LoaderCircle, RotateCcw, Save, TriangleAlert } from 'lucide-reac
 import parametrosCesfamService from '../../services/admin/parametrosCesfamService';
 import { obtenerMensajeError } from '../../services/admin/errores';
 import { useToast } from '../../components/admin/toastContext';
+import { useCesfam } from '../../context/CesfamContext';
 import PageHeader from '../../components/admin/PageHeader';
 import FormField from '../../components/admin/FormField';
 import { propsDeCampo } from '../../components/admin/propsDeCampo';
@@ -65,6 +66,7 @@ const hayDiferencias = (valores, guardados) =>
 
 export default function ParametrosCesfamPage() {
   const { mostrarExito } = useToast();
+  const { setParametros } = useCesfam();
 
   const [guardados, setGuardados] = useState(null);
   const [valores, setValores] = useState(null);
@@ -125,6 +127,7 @@ export default function ParametrosCesfamPage() {
       const actualizados = await parametrosCesfamService.actualizar(prepararDatos(valores));
       setGuardados(actualizados);
       setValores(aFormulario(actualizados));
+      setParametros(actualizados);
       setIntentoEnviar(false);
       mostrarExito('Parámetros del CESFAM actualizados correctamente.');
     } catch (error) {

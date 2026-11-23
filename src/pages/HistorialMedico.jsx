@@ -15,7 +15,7 @@ export default function HistorialMedico() {
 
   const [paciente, setPaciente] = useState(null);
   const [historial, setHistorial] = useState([]);
-  const [cargando, setCargando] = useState(true);
+  const [cargando, setCargando] = useState(isClinico);
   const [error, setError] = useState(null);
 
   // ── ESTADO DEL ACORDEÓN ──────────────────────────────────────────────────
@@ -24,10 +24,7 @@ export default function HistorialMedico() {
   const [openAtencionIds, setOpenAtencionIds] = useState(new Set());
 
   useEffect(() => {
-    if (!isClinico) {
-      setCargando(false);
-      return;
-    }
+    if (!isClinico) return;
 
     let isMounted = true;
 
@@ -182,18 +179,6 @@ export default function HistorialMedico() {
             </svg>
             <span>Ver Ficha Demográfica</span>
           </Link>
-          <button
-            onClick={() => window.print()}
-            className="btn-action btn-action-secondary flex items-center gap-2"
-            title="Imprimir historial clínico completo"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-              <polyline points="6 9 6 2 18 2 18 9" />
-              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
-              <rect x="6" y="14" width="12" height="8" />
-            </svg>
-            <span>Imprimir Historial</span>
-          </button>
         </div>
       </div>
 
@@ -363,6 +348,16 @@ export default function HistorialMedico() {
                       </h4>
                       <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-sm text-slate-700 whitespace-pre-line leading-relaxed font-sans">
                         {atencion.anamnesis_actual || 'Sin detalles de anamnesis.'}
+                      </div>
+                    </div>
+
+                    {/* Indicaciones de tratamiento y seguimiento */}
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">
+                        Indicaciones de Tratamiento y Seguimiento
+                      </h4>
+                      <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-sm text-slate-700 whitespace-pre-line leading-relaxed font-sans">
+                        {atencion.indicaciones || 'Sin indicaciones registradas.'}
                       </div>
                     </div>
 

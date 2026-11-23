@@ -7,13 +7,26 @@ FIX:
     incluso si el ORM no le asigna valor explícitamente.
   - Se elimina default=None que causaba registros huérfanos.
 """
-from sqlalchemy import Column, Integer, String, Date, ForeignKey
+from sqlalchemy import Column, Integer, String, Date, ForeignKey, Index, text
 from sqlalchemy.orm import relationship
 from database import Base
 
 
 class Cita(Base):
     __tablename__ = "cita"
+    __table_args__ = (
+        # Garantiza en BD que una matrona no tenga dos citas activas en el mismo bloque
+        # (estados 5 = No asiste y 6 = Anulada liberan el horario).
+        Index(
+            "uq_cita_profesional_fecha_hora_activa",
+            "profesional_id",
+            "fecha_cita",
+            "hora_cita",
+            unique=True,
+            sqlite_where=text("id_estado_cita NOT IN (5, 6)"),
+            postgresql_where=text("id_estado_cita NOT IN (5, 6)"),
+        ),
+    )
 
     id_cita        = Column(Integer, primary_key=True, index=True)
     fecha_cita     = Column(Date, nullable=False)

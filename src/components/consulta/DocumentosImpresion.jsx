@@ -10,7 +10,7 @@ import { calcularEdad } from '../../utils/dateUtils';
  * Usa los datos ya cargados en la consulta, así que también funciona sin conexión.
  *
  * @param {object[]} documentos  Documentos a imprimir (ver armarDocumentos).
- * @param {object}   cesfam      { nombre_cesfam, direccion, telefono }
+ * @param {object}   cesfam      { nombre_cesfam, direccion, telefono, correo_contacto }
  * @param {object}   paciente    Paciente de la cita.
  * @param {object}   profesional Profesional de la cita.
  * @param {string}   diagnostico Diagnóstico principal.
@@ -46,6 +46,7 @@ function Encabezado({ cesfam, titulo, fecha, folio }) {
         <div className="impresion-cesfam">{cesfam?.nombre_cesfam || 'CESFAM'}</div>
         {cesfam?.direccion && <div className="impresion-detalle">{cesfam.direccion}</div>}
         {cesfam?.telefono && <div className="impresion-detalle">Teléfono: {cesfam.telefono}</div>}
+        {cesfam?.correo_contacto && <div className="impresion-detalle">Correo: {cesfam.correo_contacto}</div>}
       </div>
       <div className="impresion-derecha">
         <div className="impresion-detalle">

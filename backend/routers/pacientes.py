@@ -253,6 +253,7 @@ def obtener_historial_paciente(
                 derivaciones=at.derivaciones,
                 ordenes_examen=at.ordenes_examen,
                 receta_medica=at.receta_medica,
+                indicaciones=at.indicaciones,
                 profesional_nombre=prof_nombre,
                 profesional_especialidad=prof_esp,
                 estado_cita=estado_nombre,

@@ -23,6 +23,7 @@ import {
   validarLargoMaximo,
   validarRequerido,
 } from '../../utils/validators';
+import { ROLES } from '../../context/authConstants';
 
 const ID_FIELD = 'id_usuario';
 const CAMPOS_BUSQUEDA = ['nombre_completo', 'email', 'rut'];
@@ -32,20 +33,28 @@ const VALORES_NUEVO = { email: '', nombres: '', apellidos: '', id_rol: '', id_pr
 const aplicarFiltros = (item, filtros) =>
   (filtros.rol === 'todos' || String(item.id_rol) === filtros.rol) && coincideSituacion(item, filtros.situacion);
 
-const validar = (v) => ({
+// Sólo el rol Matrona se vincula a una ficha de profesional; de ella se toman nombres y apellidos.
+// Secretaria, Administrador y cualquier otro rol ingresan su nombre a mano y no tienen profesional.
+const esRolMatrona = (rol) => rol?.nombre?.trim().toLowerCase() === ROLES.MATRONA;
+
+const validar = (v, conProfesional) => ({
   email: validarRequerido(v.email) || validarLargoMaximo(v.email, LARGO_MAXIMO.email) || validarEmail(v.email),
-  nombres: validarRequerido(v.nombres) || validarLargoMaximo(v.nombres, LARGO_MAXIMO.nombrePersona),
-  apellidos: validarRequerido(v.apellidos) || validarLargoMaximo(v.apellidos, LARGO_MAXIMO.nombrePersona),
   id_rol: validarRequerido(v.id_rol),
+  ...(conProfesional
+    ? { id_profesional: validarRequerido(v.id_profesional) && 'Seleccione el profesional vinculado.' }
+    : {
+        nombres: validarRequerido(v.nombres) || validarLargoMaximo(v.nombres, LARGO_MAXIMO.nombrePersona),
+        apellidos: validarRequerido(v.apellidos) || validarLargoMaximo(v.apellidos, LARGO_MAXIMO.nombrePersona),
+      }),
 });
 
 // El email sólo se envía al crear: es la identidad de la cuenta en Cognito y no se modifica.
-const prepararDatos = (v, modo) => ({
+const prepararDatos = (v, modo, conProfesional) => ({
   ...(modo === 'crear' && { email: v.email.trim().toLowerCase() }),
   nombres: v.nombres.trim(),
   apellidos: v.apellidos.trim(),
   id_rol: Number(v.id_rol),
-  id_profesional: v.id_profesional ? Number(v.id_profesional) : null,
+  id_profesional: conProfesional && v.id_profesional ? Number(v.id_profesional) : null,
 });
 
 const describirUsuario = (u) => u.nombre_completo || u.email;
@@ -105,8 +114,14 @@ export default function UsuariosPage() {
       : disponibles;
   };
 
+  // ¿El rol elegido en el formulario requiere profesional vinculado?
+  const requiereProfesional = (idRol) =>
+    esRolMatrona(rolesParaFormulario().find((r) => String(r.id_rol) === String(idRol)));
+
+  const validarFormulario = (v) => validar(v, requiereProfesional(v.id_rol));
+
   const guardar = async (valores) => {
-    await m.guardar(prepararDatos(valores, formulario.modo));
+    await m.guardar(prepararDatos(valores, formulario.modo, requiereProfesional(valores.id_rol)));
     cargarOpciones();
   };
 
@@ -238,25 +253,146 @@ export default function UsuariosPage() {
                     : '',
                 }
           }
-          validar={validar}
+          validar={validarFormulario}
           onGuardar={guardar}
           onCerrar={m.cerrarFormulario}
           renderCampos={({ valores, errores, setValor, setCampos }) => {
             const esPropia = formulario.modo === 'editar' && esCuentaPropia(formulario.registro);
             const profesionales = profesionalesParaFormulario();
+            const hayRol = Boolean(valores.id_rol);
+            const conProfesional = requiereProfesional(valores.id_rol);
 
-            // Al vincular un profesional se proponen sus nombres si aún están vacíos.
+            // Los nombres de una matrona salen de su ficha de profesional.
             const elegirProfesional = (idProfesional) => {
               const p = profesionales.find((x) => String(x.id_profesional) === idProfesional);
-              setCampos({
-                id_profesional: idProfesional,
-                ...(p && !valores.nombres.trim() && { nombres: p.nombres }),
-                ...(p && !valores.apellidos.trim() && { apellidos: p.apellidos }),
-              });
+              setCampos({ id_profesional: idProfesional, nombres: p?.nombres ?? '', apellidos: p?.apellidos ?? '' });
             };
+
+            // Al pasar a Matrona se parte sin profesional ni nombres; al dejar de serlo se desvincula
+            // el profesional y se conservan los nombres como punto de partida editable.
+            const elegirRol = (idRol) => {
+              const antes = conProfesional;
+              const despues = requiereProfesional(idRol);
+              if (antes === despues) return setValor('id_rol', idRol);
+              setCampos(
+                despues
+                  ? { id_rol: idRol, id_profesional: '', nombres: '', apellidos: '' }
+                  : { id_rol: idRol, id_profesional: '' }
+              );
+            };
+
+            const estiloBloqueado = { backgroundColor: '#f1f5f9', cursor: 'not-allowed' };
 
             return (
               <div className="admin-form-grid">
+                {/* 1. Rol: define qué datos se piden a continuación */}
+                <FormField
+                  etiqueta="Rol"
+                  htmlFor="usuario-rol"
+                  requerido
+                  error={errores.id_rol}
+                  ayuda={esPropia ? 'No puede cambiar su propio rol.' : 'Define a qué funciones del sistema accede.'}
+                  className="admin-span-2"
+                >
+                  <select
+                    {...propsDeCampo('usuario-rol', errores.id_rol)}
+                    value={valores.id_rol}
+                    onChange={(e) => elegirRol(e.target.value)}
+                    disabled={esPropia}
+                    style={{ cursor: esPropia ? 'not-allowed' : 'pointer' }}
+                    autoFocus={!esPropia}
+                  >
+                    <option value="">Seleccione un rol</option>
+                    {rolesParaFormulario().map((r) => (
+                      <option key={r.id_rol} value={String(r.id_rol)}>
+                        {r.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </FormField>
+
+                {!hayRol && (
+                  <p className="admin-span-2" style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+                    Seleccione un rol para completar los datos de la cuenta.
+                  </p>
+                )}
+
+                {/* 2. Profesional vinculado: sólo para Matrona */}
+                {conProfesional && (
+                  <FormField
+                    etiqueta="Profesional vinculado"
+                    htmlFor="usuario-profesional"
+                    requerido
+                    error={errores.id_profesional}
+                    ayuda={
+                      profesionales.length === 0
+                        ? 'No hay profesionales sin cuenta. Regístrelo primero en el mantenedor de Profesionales.'
+                        : 'Ficha de profesional de la matrona. Sus nombres se toman de esta ficha.'
+                    }
+                    className="admin-span-2"
+                  >
+                    <select
+                      {...propsDeCampo('usuario-profesional', errores.id_profesional)}
+                      value={valores.id_profesional}
+                      onChange={(e) => elegirProfesional(e.target.value)}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <option value="">Seleccione un profesional</option>
+                      {profesionales.map((p) => (
+                        <option key={p.id_profesional} value={String(p.id_profesional)}>
+                          {etiquetaProfesional(p)}
+                        </option>
+                      ))}
+                    </select>
+                  </FormField>
+                )}
+
+                {/* 3. Nombres: bloqueados y autocompletados para Matrona; editables para el resto */}
+                {hayRol && (
+                  <>
+                    <FormField
+                      etiqueta="Nombres"
+                      htmlFor="usuario-nombres"
+                      requerido
+                      error={errores.nombres}
+                      ayuda={conProfesional ? 'Se obtiene del profesional vinculado.' : undefined}
+                    >
+                      <input
+                        {...propsDeCampo('usuario-nombres', errores.nombres)}
+                        type="text"
+                        value={valores.nombres}
+                        onChange={(e) => setValor('nombres', e.target.value)}
+                        maxLength={LARGO_MAXIMO.nombrePersona}
+                        placeholder={conProfesional ? 'Seleccione un profesional' : 'Ej: Camila Andrea'}
+                        readOnly={conProfesional}
+                        tabIndex={conProfesional ? -1 : undefined}
+                        style={conProfesional ? estiloBloqueado : undefined}
+                      />
+                    </FormField>
+
+                    <FormField
+                      etiqueta="Apellidos"
+                      htmlFor="usuario-apellidos"
+                      requerido
+                      error={errores.apellidos}
+                      ayuda={conProfesional ? 'Se obtiene del profesional vinculado.' : undefined}
+                    >
+                      <input
+                        {...propsDeCampo('usuario-apellidos', errores.apellidos)}
+                        type="text"
+                        value={valores.apellidos}
+                        onChange={(e) => setValor('apellidos', e.target.value)}
+                        maxLength={LARGO_MAXIMO.nombrePersona}
+                        placeholder={conProfesional ? 'Seleccione un profesional' : 'Ej: Rojas Fuentes'}
+                        readOnly={conProfesional}
+                        tabIndex={conProfesional ? -1 : undefined}
+                        style={conProfesional ? estiloBloqueado : undefined}
+                      />
+                    </FormField>
+                  </>
+                )}
+
+                {/* 4. Correo institucional */}
                 {formulario.modo === 'crear' && (
                   <div
                     className="admin-span-2"
@@ -294,75 +430,8 @@ export default function UsuariosPage() {
                     maxLength={LARGO_MAXIMO.email}
                     placeholder="Ej: nombre.apellido@cesfam.cl"
                     disabled={formulario.modo === 'editar'}
-                    style={formulario.modo === 'editar' ? { backgroundColor: '#f1f5f9', cursor: 'not-allowed' } : undefined}
-                    autoFocus={formulario.modo === 'crear'}
+                    style={formulario.modo === 'editar' ? estiloBloqueado : undefined}
                   />
-                </FormField>
-
-                <FormField etiqueta="Nombres" htmlFor="usuario-nombres" requerido error={errores.nombres}>
-                  <input
-                    {...propsDeCampo('usuario-nombres', errores.nombres)}
-                    type="text"
-                    value={valores.nombres}
-                    onChange={(e) => setValor('nombres', e.target.value)}
-                    maxLength={LARGO_MAXIMO.nombrePersona}
-                    placeholder="Ej: Camila Andrea"
-                    autoFocus={formulario.modo === 'editar'}
-                  />
-                </FormField>
-
-                <FormField etiqueta="Apellidos" htmlFor="usuario-apellidos" requerido error={errores.apellidos}>
-                  <input
-                    {...propsDeCampo('usuario-apellidos', errores.apellidos)}
-                    type="text"
-                    value={valores.apellidos}
-                    onChange={(e) => setValor('apellidos', e.target.value)}
-                    maxLength={LARGO_MAXIMO.nombrePersona}
-                    placeholder="Ej: Rojas Fuentes"
-                  />
-                </FormField>
-
-                <FormField
-                  etiqueta="Rol"
-                  htmlFor="usuario-rol"
-                  requerido
-                  error={errores.id_rol}
-                  ayuda={esPropia ? 'No puede cambiar su propio rol.' : 'Define a qué funciones del sistema accede.'}
-                >
-                  <select
-                    {...propsDeCampo('usuario-rol', errores.id_rol)}
-                    value={valores.id_rol}
-                    onChange={(e) => setValor('id_rol', e.target.value)}
-                    disabled={esPropia}
-                    style={{ cursor: esPropia ? 'not-allowed' : 'pointer' }}
-                  >
-                    <option value="">Seleccione un rol</option>
-                    {rolesParaFormulario().map((r) => (
-                      <option key={r.id_rol} value={String(r.id_rol)}>
-                        {r.nombre}
-                      </option>
-                    ))}
-                  </select>
-                </FormField>
-
-                <FormField
-                  etiqueta="Profesional vinculado"
-                  htmlFor="usuario-profesional"
-                  ayuda="Opcional. Para matronas y otros profesionales con ficha en el CESFAM."
-                >
-                  <select
-                    {...propsDeCampo('usuario-profesional', null)}
-                    value={valores.id_profesional}
-                    onChange={(e) => elegirProfesional(e.target.value)}
-                    style={{ cursor: 'pointer' }}
-                  >
-                    <option value="">Sin profesional vinculado</option>
-                    {profesionales.map((p) => (
-                      <option key={p.id_profesional} value={String(p.id_profesional)}>
-                        {etiquetaProfesional(p)}
-                      </option>
-                    ))}
-                  </select>
                 </FormField>
               </div>
             );

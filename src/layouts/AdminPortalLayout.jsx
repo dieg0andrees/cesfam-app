@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import ToastProvider from '../components/admin/ToastProvider';
 import { useAuth } from '../context/AuthContext';
+import { useCesfam } from '../context/CesfamContext';
 import '../styles/admin.css';
 
 // Debe coincidir con el breakpoint de src/styles/admin.css.
@@ -83,6 +84,7 @@ function RelojInstitucional() {
 export default function AdminPortalLayout() {
   const navigate = useNavigate();
   const { user, logout } = useAuth();
+  const { parametros } = useCesfam();
   const [colapsado, setColapsado] = useState(false);
 
   const cerrarSesion = () => {
@@ -198,7 +200,7 @@ export default function AdminPortalLayout() {
                   <span className="admin-header-title">Portal de Administración</span>
                   <span className="admin-pill">SECUNDARIO</span>
                 </div>
-                <span className="admin-header-subtitle">{user?.cesfam_nombre}</span>
+                <span className="admin-header-subtitle">{parametros?.nombre_cesfam || user?.cesfam_nombre}</span>
               </div>
             </div>
 

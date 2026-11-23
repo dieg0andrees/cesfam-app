@@ -27,7 +27,8 @@ class AtencionClinica(Base):
     diagnostico_principal = Column(String(255), nullable=True)
     derivaciones         = Column(String(500), nullable=True)
     ordenes_examen       = Column(String(500), nullable=True)
-    receta_medica        = Column(String(500), nullable=True)  # Campo legacy (texto libre)
+    receta_medica        = Column(String(500), nullable=True)  # Campo legacy (texto libre): sólo fármacos
+    indicaciones         = Column(Text,        nullable=True)  # Indicaciones de tratamiento y seguimiento
 
     # ── Campos nuevos ──────────────────────────────────────────────────────────
     fecha_registro    = Column(DateTime(timezone=True), server_default=func.now())

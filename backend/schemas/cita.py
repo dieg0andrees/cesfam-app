@@ -130,3 +130,14 @@ class ActualizarEstadoCita(BaseModel):
                     return {"nuevo_estado_id": estado_num, "id_estado_cita": estado_num}
 
         return data
+
+
+class DisponibilidadDiaResponse(BaseModel):
+    """Disponibilidad de bloques horarios para una matrona en una fecha dada."""
+    fecha:                 date
+    profesional_id:        int
+    horas_ocupadas:        list[str]
+    boxes_ocupados:        dict[str, list[int]]
+    hora_inicio:           str
+    hora_termino:          str
+    duracion_cita_minutos: int

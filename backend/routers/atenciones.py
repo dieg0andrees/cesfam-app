@@ -57,6 +57,7 @@ def crear_atencion(
         derivaciones=atencion.derivaciones,
         ordenes_examen=atencion.ordenes_examen,
         receta_medica=atencion.receta_medica,
+        indicaciones=atencion.indicaciones,
         sincronizado_nube=True,
     )
 
@@ -120,6 +121,7 @@ def crear_atencion_completa(
         derivaciones=data.derivaciones,
         ordenes_examen=data.ordenes_examen,
         receta_medica=data.receta_medica,
+        indicaciones=data.indicaciones,
         sincronizado_nube=True,
         uuid_cliente=data.uuid_cliente,
     )
