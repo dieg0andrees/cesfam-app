@@ -81,10 +81,12 @@ def get_current_user(
 ROL_SECRETARIA    = "Secretaria"
 ROL_MATRONA       = "Matrona"
 ROL_ADMINISTRADOR = "Administrador"
+ROL_PACIENTE      = "Paciente"
 
 ROLES_CLINICOS = [ROL_MATRONA]                   # Fichas clínicas, diagnósticos, recetas
 ROLES_PERSONAL = [ROL_SECRETARIA, ROL_MATRONA]   # Búsqueda de pacientes, agenda, catálogos
 ROLES_ADMIN    = [ROL_ADMINISTRADOR]             # Portal de administración y mantenedores
+ROLES_PACIENTE = [ROL_PACIENTE]                  # Portal del paciente (sólo su propia ficha)
 
 
 class require_roles:  # noqa: N801 — se usa como función: Depends(require_roles([...]))
@@ -156,3 +158,18 @@ def exigir_cita_propia(cita, usuario: UsuarioSistema) -> None:
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"Cita {cita.id_cita} no encontrada entre las citas de esta profesional.",
         )
+
+
+def get_current_paciente(
+    current_user: UsuarioSistema = Depends(require_roles(ROLES_PACIENTE)),
+):
+    """
+    Retorna la ficha Paciente vinculada al usuario autenticado con rol Paciente.
+    Impide que una cuenta Paciente sin ficha asociada consulte datos del portal.
+    """
+    if current_user.paciente is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Su cuenta no tiene una ficha de paciente vinculada. Contacte al CESFAM.",
+        )
+    return current_user.paciente

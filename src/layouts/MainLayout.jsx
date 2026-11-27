@@ -8,7 +8,7 @@ import BarraConexion from '../components/offline/BarraConexion';
 export default function MainLayout() {
   const navigate = useNavigate();
   const [currentTime, setCurrentTime] = useState(new Date());
-  const { user, logout } = useAuth();
+  const { user, logout, isPaciente } = useAuth();
   const { parametros } = useCesfam();
   const { activo: modoOffline, pendientes } = useEstadoOffline();
 
@@ -57,7 +57,9 @@ export default function MainLayout() {
             <div className="brand-icon">
               <span>♀</span>
             </div>
-            <span className="brand-name">{parametros?.nombre_cesfam || 'CESFAM'} • Gestión Clínica</span>
+            <span className="brand-name">
+              {parametros?.nombre_cesfam || 'CESFAM'} • {isPaciente ? 'Portal Paciente' : 'Gestión Clínica'}
+            </span>
           </Link>
         </div>
 

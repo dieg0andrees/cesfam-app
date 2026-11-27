@@ -23,7 +23,12 @@ export function CesfamProvider({ children }) {
 
   const rol = (user?.rol || user?.role || '').toLowerCase();
   const esAdmin = rol === 'admin' || rol === 'administrador';
-  const endpoint = esAdmin ? '/api/v1/admin/parametros' : '/catalogos/cesfam/';
+  const esPaciente = rol === 'paciente';
+  const endpoint = esAdmin
+    ? '/api/v1/admin/parametros'
+    : esPaciente
+    ? '/mi-salud/cesfam'
+    : '/catalogos/cesfam/';
 
   const recargarParametros = useCallback(async () => {
     if (!isAuthenticated) return null;

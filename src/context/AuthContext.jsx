@@ -6,11 +6,11 @@ import {
 } from 'amazon-cognito-identity-js';
 import userPool from '../config/cognito';
 import { apiClient } from '../api/axiosConfig';
-import { CLINICAL_ROLES, ADMINISTRATIVE_ROLES } from './authConstants';
+import { CLINICAL_ROLES, ADMINISTRATIVE_ROLES, PATIENT_ROLES } from './authConstants';
 import { esErrorDeRed } from '../offline/adaptadorOffline';
 import { leerPerfilOffline, limpiarDatosLocales, servidorAlcanzable } from '../offline/sincronizacion';
 
-export { ROLES, CLINICAL_ROLES, ADMINISTRATIVE_ROLES, MOCK_USERS } from './authConstants';
+export { ROLES, CLINICAL_ROLES, ADMINISTRATIVE_ROLES, PATIENT_ROLES, MOCK_USERS } from './authConstants';
 
 /**
  * ═════════════════════════════════════════════════════════════════════════════
@@ -88,6 +88,8 @@ async function construirUsuario(cognitoUser, session) {
   const rol = mapRolBackend(perfil.rol?.nombre);
   const nombre = perfil.profesional
     ? `${perfil.profesional.nombres} ${perfil.profesional.apellidos}`
+    : perfil.paciente
+    ? `${perfil.paciente.nombres} ${perfil.paciente.apellidos}`
     : base.name;
 
   return {
@@ -101,6 +103,9 @@ async function construirUsuario(cognitoUser, session) {
     id_usuario: perfil.id_usuario,
     // Ficha de profesional vinculada: con ella cada matrona ve sólo sus citas.
     id_profesional: perfil.profesional?.id_profesional ?? null,
+    // Ficha de paciente vinculada: para el Portal del Paciente (/mi-salud).
+    id_paciente: perfil.paciente?.id_paciente ?? null,
+    rut: perfil.paciente?.rut ?? perfil.profesional?.rut ?? null,
     tipo_usuario: perfil.tipo_usuario,
   };
 }
@@ -354,6 +359,7 @@ export function AuthProvider({ children }) {
   const userRole = (user?.rol || user?.role || '').toLowerCase();
   const isClinico = CLINICAL_ROLES.includes(userRole);
   const isSecretaria = ADMINISTRATIVE_ROLES.includes(userRole);
+  const isPaciente = PATIENT_ROLES.includes(userRole);
   const isAuthenticated = Boolean(user);
 
   const hasRole = useCallback(
@@ -377,6 +383,7 @@ export function AuthProvider({ children }) {
     hasRole,
     isClinico,
     isSecretaria,
+    isPaciente,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

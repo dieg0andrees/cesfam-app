@@ -95,10 +95,16 @@ export default function Login() {
     const fromPath = location.state?.from?.pathname;
     const normalizedRole = String(role || '').toLowerCase();
     const esAdmin = normalizedRole === 'admin' || normalizedRole === 'administrador';
+    const esPaciente = normalizedRole === 'paciente';
 
     // El administrador sólo vuelve a la página previa si era del portal de administración;
-    // si venía de "/" (vista clínica), se le lleva a su portal.
-    if (fromPath && fromPath !== '/login' && (!esAdmin || fromPath.startsWith('/admin'))) {
+    // el paciente sólo vuelve a páginas de su portal (/mi-salud).
+    if (
+      fromPath &&
+      fromPath !== '/login' &&
+      (!esAdmin || fromPath.startsWith('/admin')) &&
+      (!esPaciente || fromPath.startsWith('/mi-salud'))
+    ) {
       navigate(fromPath, { replace: true });
       return;
     }
@@ -106,7 +112,7 @@ export default function Login() {
     if (esAdmin) {
       navigate('/admin', { replace: true });
     } else {
-      // Tanto Matrona como Secretaria cuentan con su vista adaptada en '/'
+      // Matrona, Secretaria y Paciente cuentan con su vista adaptada en '/'
       navigate('/', { replace: true });
     }
   };
@@ -280,7 +286,7 @@ export default function Login() {
             <p className="mt-2 text-gray-500">
               {isChallengeMode
                 ? 'Por seguridad, debe reemplazar su contraseña temporal antes de continuar.'
-                : 'Ingrese sus credenciales institucionales para acceder al sistema.'}
+                : 'Ingrese su correo electrónico y contraseña para acceder al portal.'}
             </p>
           </div>
 
@@ -312,12 +318,12 @@ export default function Login() {
             <form onSubmit={handleSubmitLogin} className="space-y-6 mt-8" noValidate>
               <IconInput
                 id="username"
-                label="Usuario o correo institucional"
+                label="Correo electrónico o usuario"
                 icon={User}
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="usuario@cesfam.cl"
+                placeholder="correo@ejemplo.cl"
                 autoComplete="username"
                 disabled={isProcessing}
                 required

@@ -18,8 +18,13 @@ import models.paciente as models
 from models.cita import Cita
 from models.atencion_clinica import AtencionClinica
 import schemas.paciente as schemas
+from acceso_paciente import (
+    cambiar_estado_acceso_portal_paciente,
+    habilitar_acceso_portal_paciente,
+)
+from cognito_admin import CognitoAdmin, get_cognito_admin
 from database import get_db
-from dependencies import ROLES_CLINICOS, ROLES_PERSONAL, require_roles
+from dependencies import ROL_SECRETARIA, ROLES_CLINICOS, ROLES_PERSONAL, require_roles
 
 # RBAC: búsqueda, ficha demográfica e inscripción → personal (Secretaria + Matrona).
 #       El historial clínico agrega una restricción adicional sólo para rol clínico.
@@ -282,6 +287,7 @@ def obtener_paciente(
             joinedload(models.Paciente.prevision),
             joinedload(models.Paciente.comuna),
             joinedload(models.Paciente.estado_civil),
+            joinedload(models.Paciente.usuario),
         )
         .filter(models.Paciente.id_paciente == id_paciente)
         .first()
@@ -292,3 +298,46 @@ def obtener_paciente(
             detail=f"Paciente con ID {id_paciente} no encontrado.",
         )
     return paciente
+
+
+# ── Acceso al Portal de Pacientes (Secretaría / SOME) ─────────────────────────
+
+@router.post(
+    "/{id_paciente}/acceso-portal",
+    response_model=schemas.CuentaPortalPacienteInline,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles([ROL_SECRETARIA]))],
+    summary="Habilitar acceso de un paciente al Portal de Pacientes (Cognito + BD)",
+)
+def habilitar_acceso_portal(
+    id_paciente: int,
+    datos: schemas.HabilitarPortalPacienteRequest,
+    db: Session = Depends(get_db),
+    cognito: CognitoAdmin = Depends(get_cognito_admin),
+):
+    return habilitar_acceso_portal_paciente(
+        db=db,
+        id_paciente=id_paciente,
+        email=datos.email,
+        cognito=cognito,
+    )
+
+
+@router.patch(
+    "/{id_paciente}/acceso-portal/estado",
+    response_model=schemas.CuentaPortalPacienteInline,
+    dependencies=[Depends(require_roles([ROL_SECRETARIA]))],
+    summary="Habilitar o deshabilitar el acceso al portal de un paciente",
+)
+def cambiar_estado_acceso_portal(
+    id_paciente: int,
+    datos: schemas.CambiarEstadoPortalPacienteRequest,
+    db: Session = Depends(get_db),
+    cognito: CognitoAdmin = Depends(get_cognito_admin),
+):
+    return cambiar_estado_acceso_portal_paciente(
+        db=db,
+        id_paciente=id_paciente,
+        activo=datos.activo,
+        cognito=cognito,
+    )

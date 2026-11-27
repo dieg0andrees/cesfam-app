@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Mail } from 'lucide-react';
+import { Mail, UserPlus } from 'lucide-react';
 import usuariosService from '../../services/admin/usuariosService';
 import { obtenerMensajeError } from '../../services/admin/errores';
 import useMantenedor from '../../hooks/useMantenedor';
@@ -36,6 +36,7 @@ const aplicarFiltros = (item, filtros) =>
 // Sólo el rol Matrona se vincula a una ficha de profesional; de ella se toman nombres y apellidos.
 // Secretaria, Administrador y cualquier otro rol ingresan su nombre a mano y no tienen profesional.
 const esRolMatrona = (rol) => rol?.nombre?.trim().toLowerCase() === ROLES.MATRONA;
+const esRolPaciente = (rol) => rol?.nombre?.trim().toLowerCase() === ROLES.PACIENTE;
 
 const validar = (v, conProfesional) => ({
   email: validarRequerido(v.email) || validarLargoMaximo(v.email, LARGO_MAXIMO.email) || validarEmail(v.email),
@@ -62,7 +63,7 @@ const etiquetaProfesional = (p) => `${p.nombres} ${p.apellidos} · ${p.rut}`;
 
 export default function UsuariosPage() {
   const { user } = useAuth();
-  const { mostrarError } = useToast();
+  const { mostrarError, mostrarExito } = useToast();
   const m = useMantenedor({
     servicio: usuariosService,
     idField: ID_FIELD,
@@ -77,6 +78,16 @@ export default function UsuariosPage() {
   // Roles y profesionales sin cuenta (cambian al crear o editar usuarios).
   const [opciones, setOpciones] = useState({ roles: [], profesionales_disponibles: [] });
 
+  // Modal para habilitar acceso al Portal Paciente desde Administración
+  const [modalPaciente, setModalPaciente] = useState(false);
+  const [busquedaPaciente, setBusquedaPaciente] = useState('');
+  const [pacientesDisponibles, setPacientesDisponibles] = useState([]);
+  const [cargandoPacientes, setCargandoPacientes] = useState(false);
+  const [pacienteSeleccionado, setPacienteSeleccionado] = useState('');
+  const [emailPaciente, setEmailPaciente] = useState('');
+  const [errorModalPaciente, setErrorModalPaciente] = useState('');
+  const [guardandoPaciente, setGuardandoPaciente] = useState(false);
+
   const cargarOpciones = useCallback(
     () =>
       usuariosService
@@ -90,6 +101,66 @@ export default function UsuariosPage() {
     cargarOpciones();
   }, [cargarOpciones]);
 
+  const cargarPacientesSinCuenta = useCallback(
+    async (q = '') => {
+      setCargandoPacientes(true);
+      try {
+        const res = await usuariosService.buscarPacientesSinCuenta(q);
+        setPacientesDisponibles(res);
+      } catch (error) {
+        mostrarError(obtenerMensajeError(error, 'No fue posible buscar pacientes sin cuenta.'));
+      } finally {
+        setCargandoPacientes(false);
+      }
+    },
+    [mostrarError]
+  );
+
+  const abrirModalPaciente = () => {
+    setBusquedaPaciente('');
+    setPacienteSeleccionado('');
+    setEmailPaciente('');
+    setErrorModalPaciente('');
+    setModalPaciente(true);
+    cargarPacientesSinCuenta('');
+  };
+
+  const elegirPacienteModal = (idStr) => {
+    setPacienteSeleccionado(idStr);
+    setErrorModalPaciente('');
+    const p = pacientesDisponibles.find((x) => String(x.id_paciente) === idStr);
+    if (p) setEmailPaciente(p.email || '');
+  };
+
+  const guardarAccesoPaciente = async (e) => {
+    e.preventDefault();
+    setErrorModalPaciente('');
+    if (!pacienteSeleccionado) {
+      setErrorModalPaciente('Seleccione un paciente de la lista.');
+      return;
+    }
+    const emailErr = validarRequerido(emailPaciente) || validarEmail(emailPaciente);
+    if (emailErr) {
+      setErrorModalPaciente(emailErr);
+      return;
+    }
+
+    setGuardandoPaciente(true);
+    try {
+      const creado = await usuariosService.habilitarPaciente({
+        id_paciente: Number(pacienteSeleccionado),
+        email: emailPaciente.trim().toLowerCase(),
+      });
+      setModalPaciente(false);
+      lista.recargar();
+      mostrarExito(`Acceso al portal habilitado para ${describirUsuario(creado)}.`);
+    } catch (error) {
+      setErrorModalPaciente(obtenerMensajeError(error, 'No fue posible habilitar la cuenta del paciente.'));
+    } finally {
+      setGuardandoPaciente(false);
+    }
+  };
+
   const esCuentaPropia = (fila) => fila[ID_FIELD] === user?.id_usuario;
 
   const opcionesFiltroRol = opcionesConTodos(
@@ -97,12 +168,16 @@ export default function UsuariosPage() {
     'Todos los roles'
   );
 
-  // Sólo se ofrecen roles activos; en edición se agrega el rol actual aunque esté deshabilitado.
+  // Sólo se ofrecen roles activos; el rol Paciente se habilita mediante el botón "Habilitar paciente".
   const rolesParaFormulario = () => {
     const actual = formulario?.registro?.rol;
-    return actual && !opciones.roles.some((r) => r.id_rol === actual.id_rol)
-      ? [...opciones.roles, { ...actual, nombre: `${actual.nombre} (deshabilitado)` }]
-      : opciones.roles;
+    if (formulario?.modo === 'editar' && formulario?.registro?.paciente) {
+      return actual ? [actual] : [];
+    }
+    const rolesInternos = opciones.roles.filter((r) => !esRolPaciente(r));
+    return actual && !rolesInternos.some((r) => r.id_rol === actual.id_rol)
+      ? [...rolesInternos, { ...actual, nombre: `${actual.nombre} (deshabilitado)` }]
+      : rolesInternos;
   };
 
   // En edición se agrega el profesional ya vinculado, que no figura entre los "sin cuenta".
@@ -151,11 +226,19 @@ export default function UsuariosPage() {
     },
     {
       clave: 'rut',
-      encabezado: 'Profesional vinculado',
-      ancho: '170px',
+      encabezado: 'Ficha vinculada',
+      ancho: '190px',
       render: (fila) =>
         fila.profesional ? (
-          <span style={{ fontFamily: 'monospace', fontSize: '0.85rem', whiteSpace: 'nowrap' }}>{fila.profesional.rut}</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.1rem' }}>
+            <span style={{ fontSize: '0.7rem', color: 'var(--text-muted)', fontWeight: 600 }}>Profesional</span>
+            <span style={{ fontFamily: 'monospace', fontSize: '0.85rem', whiteSpace: 'nowrap' }}>{fila.profesional.rut}</span>
+          </div>
+        ) : fila.paciente ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.1rem' }}>
+            <span style={{ fontSize: '0.7rem', color: '#0284c7', fontWeight: 600 }}>Paciente</span>
+            <span style={{ fontFamily: 'monospace', fontSize: '0.85rem', whiteSpace: 'nowrap' }}>{fila.paciente.rut}</span>
+          </div>
         ) : (
           <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>—</span>
         ),
@@ -196,6 +279,18 @@ export default function UsuariosPage() {
         textoAgregar="Agregar usuario"
         onAgregar={m.abrirCrear}
       />
+
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.75rem' }}>
+        <button
+          type="button"
+          onClick={abrirModalPaciente}
+          className="admin-btn admin-btn-secondary"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}
+        >
+          <UserPlus size={16} />
+          <span>Habilitar acceso a paciente</span>
+        </button>
+      </div>
 
       <SearchFilterBar
         id="usuarios"
@@ -258,6 +353,7 @@ export default function UsuariosPage() {
           onCerrar={m.cerrarFormulario}
           renderCampos={({ valores, errores, setValor, setCampos }) => {
             const esPropia = formulario.modo === 'editar' && esCuentaPropia(formulario.registro);
+            const esCuentaPaciente = formulario.modo === 'editar' && Boolean(formulario.registro?.paciente);
             const profesionales = profesionalesParaFormulario();
             const hayRol = Boolean(valores.id_rol);
             const conProfesional = requiereProfesional(valores.id_rol);
@@ -291,16 +387,22 @@ export default function UsuariosPage() {
                   htmlFor="usuario-rol"
                   requerido
                   error={errores.id_rol}
-                  ayuda={esPropia ? 'No puede cambiar su propio rol.' : 'Define a qué funciones del sistema accede.'}
+                  ayuda={
+                    esPropia
+                      ? 'No puede cambiar su propio rol.'
+                      : esCuentaPaciente
+                      ? 'Las cuentas vinculadas a una ficha de paciente mantienen el rol Paciente.'
+                      : 'Define a qué funciones del sistema accede.'
+                  }
                   className="admin-span-2"
                 >
                   <select
                     {...propsDeCampo('usuario-rol', errores.id_rol)}
                     value={valores.id_rol}
                     onChange={(e) => elegirRol(e.target.value)}
-                    disabled={esPropia}
-                    style={{ cursor: esPropia ? 'not-allowed' : 'pointer' }}
-                    autoFocus={!esPropia}
+                    disabled={esPropia || esCuentaPaciente}
+                    style={{ cursor: esPropia || esCuentaPaciente ? 'not-allowed' : 'pointer' }}
+                    autoFocus={!esPropia && !esCuentaPaciente}
                   >
                     <option value="">Seleccione un rol</option>
                     {rolesParaFormulario().map((r) => (
@@ -462,7 +564,8 @@ export default function UsuariosPage() {
             <>
               Se eliminará la cuenta de <strong>{describirUsuario(m.porEliminar)}</strong> ({m.porEliminar.email}) del sistema y
               de AWS Cognito, junto con sus plantillas de anamnesis. <strong>Esta acción no se puede deshacer.</strong>
-              {m.porEliminar.profesional && ' Su ficha de profesional se conserva, sin cuenta vinculada.'} Si sólo quiere
+              {m.porEliminar.profesional && ' Su ficha de profesional se conserva, sin cuenta vinculada.'}
+              {m.porEliminar.paciente && ' Su ficha clínica de paciente se conserva intacta, sin acceso al portal.'} Si sólo quiere
               impedir el acceso, use Deshabilitar.
             </>
           }
@@ -474,6 +577,127 @@ export default function UsuariosPage() {
           }}
           onCancelar={m.cancelarEliminar}
         />
+      )}
+
+      {modalPaciente && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full p-6 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-lg font-bold text-slate-900">Habilitar acceso a paciente</h3>
+                <p className="text-xs text-slate-500">
+                  Crea una cuenta con rol Paciente en Cognito y la vincula a su ficha clínica.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalPaciente(false)}
+                className="text-slate-400 hover:text-slate-600 text-lg font-bold px-2 cursor-pointer"
+                aria-label="Cerrar"
+              >
+                ×
+              </button>
+            </div>
+
+            {errorModalPaciente && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+                {errorModalPaciente}
+              </div>
+            )}
+
+            <form onSubmit={guardarAccesoPaciente} className="space-y-4">
+              <div>
+                <label htmlFor="buscar-pac-portal" className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                  Buscar paciente sin cuenta (RUT o nombre)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id="buscar-pac-portal"
+                    type="text"
+                    value={busquedaPaciente}
+                    onChange={(e) => setBusquedaPaciente(e.target.value)}
+                    placeholder="Ej: 18.234.567-8 o María..."
+                    className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => cargarPacientesSinCuenta(busquedaPaciente)}
+                    disabled={cargandoPacientes}
+                    className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+                  >
+                    {cargandoPacientes ? 'Buscando...' : 'Buscar'}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="select-pac-portal" className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                  Paciente *
+                </label>
+                <select
+                  id="select-pac-portal"
+                  value={pacienteSeleccionado}
+                  onChange={(e) => elegirPacienteModal(e.target.value)}
+                  required
+                  className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-sky-500"
+                >
+                  <option value="">
+                    {cargandoPacientes
+                      ? 'Cargando pacientes...'
+                      : pacientesDisponibles.length === 0
+                      ? 'No se encontraron pacientes sin cuenta'
+                      : 'Seleccione un paciente'}
+                  </option>
+                  {pacientesDisponibles.map((p) => (
+                    <option key={p.id_paciente} value={String(p.id_paciente)}>
+                      {p.nombres} {p.apellidos} · {p.rut}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="email-pac-portal" className="block text-xs font-bold text-slate-600 uppercase mb-1">
+                  Correo electrónico de ingreso *
+                </label>
+                <input
+                  id="email-pac-portal"
+                  type="email"
+                  value={emailPaciente}
+                  onChange={(e) => setEmailPaciente(e.target.value)}
+                  placeholder="paciente@ejemplo.cl"
+                  required
+                  className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+                <p className="text-[11px] text-slate-500 mt-1">
+                  AWS Cognito enviará una contraseña temporal a este correo (válida por 7 días).
+                </p>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={guardandoPaciente}
+                  onClick={() => setModalPaciente(false)}
+                  className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={guardandoPaciente}
+                  className="px-4 py-2 rounded-xl text-sm font-semibold text-white bg-[#00a0df] hover:bg-sky-700 cursor-pointer disabled:opacity-60"
+                >
+                  {guardandoPaciente ? 'Habilitando...' : 'Habilitar acceso'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </>
   );

@@ -10,11 +10,13 @@ export const ROLES = {
   MEDICO: 'medico',
   SECRETARIA: 'secretaria',
   ADMIN: 'admin',
+  PACIENTE: 'paciente',
 };
 
 // Agrupaciones de permisos para Route Guards
 export const CLINICAL_ROLES = ['matrona', 'medico', 'clinico', 'admin', 'administrador'];
 export const ADMINISTRATIVE_ROLES = ['secretaria', 'some', 'administrativo', 'admin', 'administrador'];
+export const PATIENT_ROLES = ['paciente'];
 
 // Perfiles mock simulando los Claims decodificados del JWT de AWS Cognito
 export const MOCK_USERS = {

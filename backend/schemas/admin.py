@@ -19,13 +19,13 @@ from pydantic import (
     model_validator,
 )
 
-from dependencies import ROL_ADMINISTRADOR, ROL_MATRONA, ROL_SECRETARIA
+from dependencies import ROL_ADMINISTRADOR, ROL_MATRONA, ROL_PACIENTE, ROL_SECRETARIA
 from rut import es_rut_valido, formatear_rut
 from schemas.catalogos import RolUsuarioResponse
-from schemas.usuario import ProfesionalVinculado
+from schemas.usuario import PacienteVinculado, ProfesionalVinculado
 
 # Roles referenciados por require_roles(): renombrarlos o deshabilitarlos rompería los permisos.
-ROLES_SISTEMA = {r.casefold() for r in (ROL_ADMINISTRADOR, ROL_MATRONA, ROL_SECRETARIA)}
+ROLES_SISTEMA = {r.casefold() for r in (ROL_ADMINISTRADOR, ROL_MATRONA, ROL_SECRETARIA, ROL_PACIENTE)}
 
 # ── Tipos reutilizables ───────────────────────────────────────────────────────
 
@@ -89,6 +89,20 @@ class UsuarioAdminCreate(UsuarioAdminUpdate):
     email: Email
 
 
+class HabilitarPacienteAdminRequest(BaseModel):
+    id_paciente: int
+    email:       Email
+
+
+class PacienteSinCuentaResponse(BaseModel):
+    id_paciente: int
+    rut:         str
+    nombres:     str
+    apellidos:   str
+    email:       Optional[str] = None
+    model_config = ConfigDict(from_attributes=True)
+
+
 class UsuarioAdminResponse(BaseModel):
     id_usuario:  int
     email:       str
@@ -99,6 +113,7 @@ class UsuarioAdminResponse(BaseModel):
     id_rol:      int
     rol:         RolUsuarioResponse
     profesional: Optional[ProfesionalVinculado] = None
+    paciente:    Optional[PacienteVinculado] = None
     model_config = ConfigDict(from_attributes=True)
 
 

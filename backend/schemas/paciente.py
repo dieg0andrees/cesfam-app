@@ -2,7 +2,8 @@
 schemas/paciente.py — Schemas Pydantic de Paciente actualizados con Catálogos y Búsqueda.
 """
 from datetime import date, datetime
-from pydantic import BaseModel, ConfigDict
+from typing import Annotated
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from schemas.fechas import FechaHoraUTC
 
@@ -56,14 +57,40 @@ class PacienteCreate(PacienteBase):
     pass
 
 
+class CuentaPortalPacienteInline(BaseModel):
+    """Resumen de la cuenta de acceso al portal vinculada al paciente."""
+    id_usuario: int
+    email:      str
+    activo:     bool
+    model_config = ConfigDict(from_attributes=True)
+
+
+class HabilitarPortalPacienteRequest(BaseModel):
+    email: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            to_lower=True,
+            max_length=150,
+            pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]{2,}$",
+        ),
+    ]
+
+
+class CambiarEstadoPortalPacienteRequest(BaseModel):
+    activo: bool
+
+
 class PacienteResponse(PacienteBase):
     """Schema de respuesta completo: incluye ID generado, timestamp de ingreso y catálogos asociados."""
     id_paciente:            int
+    id_usuario:             int | None = None
     fecha_ingreso_programa: datetime | None = None
     sector:                 SectorInline | None = None
     prevision:              PrevisionInline | None = None
     comuna:                 ComunaInline | None = None
     estado_civil:           EstadoCivilInline | None = None
+    usuario:                CuentaPortalPacienteInline | None = None
 
     model_config = ConfigDict(from_attributes=True)
 

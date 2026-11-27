@@ -7,6 +7,7 @@ import ConsultaClinica from './pages/ConsultaClinica';
 import FichaDemografica from './pages/FichaDemografica';
 import HistorialMedico from './pages/HistorialMedico';
 import SecretariaHome from './pages/SecretariaHome';
+import PortalPaciente from './pages/PortalPaciente';
 import Login from './pages/Login';
 import AdminLayout from './mockups-portafolio/AdminLayout';
 import AdminPortalLayout from './layouts/AdminPortalLayout';
@@ -20,7 +21,7 @@ import ProfesionalesPage from './pages/admin/ProfesionalesPage';
 import EspecialidadesPage from './pages/admin/EspecialidadesPage';
 import ParametrosCesfamPage from './pages/admin/ParametrosCesfamPage';
 import UsuariosPage from './pages/admin/UsuariosPage';
-import { AuthProvider, CLINICAL_ROLES, ADMINISTRATIVE_ROLES, useAuth } from './context/AuthContext';
+import { AuthProvider, CLINICAL_ROLES, ADMINISTRATIVE_ROLES, PATIENT_ROLES, useAuth } from './context/AuthContext';
 import { CesfamProvider } from './context/CesfamContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import GestorOffline from './offline/GestorOffline';
@@ -164,6 +165,16 @@ function App() {
               element={
                 <ProtectedRoute allowedRoles={ADMINISTRATIVE_ROLES}>
                   <SecretariaHome />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* ── RUTAS EXCLUSIVAS DE ROL PACIENTE (Portal Paciente) ── */}
+            <Route
+              path="mi-salud"
+              element={
+                <ProtectedRoute allowedRoles={PATIENT_ROLES}>
+                  <PortalPaciente />
                 </ProtectedRoute>
               }
             />

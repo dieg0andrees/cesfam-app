@@ -25,6 +25,7 @@ from routers import admin
 from routers import examenes
 from routers import plantillas_anamnesis
 from routers import derivaciones
+from routers import portal_paciente
 
 # ── Importación de modelos (necesario para que Base.metadata los registre) ────
 # Orden: catálogos → entidades base → transaccionales → usuario
@@ -102,6 +103,7 @@ app.include_router(admin.router)
 app.include_router(examenes.router)
 app.include_router(plantillas_anamnesis.router)
 app.include_router(derivaciones.router)
+app.include_router(portal_paciente.router)
 
 
 # ── Healthcheck ───────────────────────────────────────────────────────────────

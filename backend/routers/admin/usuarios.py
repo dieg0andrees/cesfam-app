@@ -15,12 +15,14 @@ Cambiar el rol sólo toca la BD: los grupos de Cognito no se usan para autorizar
 """
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, joinedload
 
+from acceso_paciente import habilitar_acceso_portal_paciente
 from cognito_admin import CognitoAdmin, get_cognito_admin
 from database import get_db
-from dependencies import ROL_ADMINISTRADOR, ROL_MATRONA, get_current_user
+from dependencies import ROL_ADMINISTRADOR, ROL_MATRONA, ROL_PACIENTE, get_current_user
 from models.admin_catalogos import PlantillaAnamnesis
 from models.catalogos import RolUsuario
 from models.paciente import Paciente
@@ -29,7 +31,9 @@ from models.usuario import UsuarioSistema
 from routers.admin.comun import validar_unico
 from schemas.admin import (
     CambioEstadoRequest,
+    HabilitarPacienteAdminRequest,
     OpcionesUsuarioResponse,
+    PacienteSinCuentaResponse,
     UsuarioAdminCreate,
     UsuarioAdminResponse,
     UsuarioAdminUpdate,
@@ -46,6 +50,7 @@ def _consulta_usuarios(db: Session):
     return db.query(UsuarioSistema).options(
         joinedload(UsuarioSistema.rol),
         joinedload(UsuarioSistema.profesional),
+        joinedload(UsuarioSistema.paciente),
     )
 
 
@@ -82,6 +87,10 @@ def _es_rol_admin(rol: RolUsuario) -> bool:
 
 def _es_rol_matrona(rol: RolUsuario) -> bool:
     return rol.nombre.strip().casefold() == ROL_MATRONA.casefold()
+
+
+def _es_rol_paciente(rol: RolUsuario) -> bool:
+    return rol.nombre.strip().casefold() == ROL_PACIENTE.casefold()
 
 
 def _aplicar_regla_profesional(rol: RolUsuario, data: UsuarioAdminUpdate) -> None:
@@ -132,8 +141,9 @@ def listar_usuarios(db: Session = Depends(get_db)):
 
 @router.get("/opciones", response_model=OpcionesUsuarioResponse, summary="Roles y profesionales sin cuenta (formulario)")
 def opciones_usuario(db: Session = Depends(get_db)):
+    roles_activos = db.query(RolUsuario).filter(RolUsuario.activo.is_(True)).order_by(RolUsuario.nombre).all()
     return {
-        "roles": db.query(RolUsuario).filter(RolUsuario.activo.is_(True)).order_by(RolUsuario.nombre).all(),
+        "roles": roles_activos,
         "profesionales_disponibles": (
             db.query(Profesional)
             .filter(Profesional.id_usuario.is_(None), Profesional.activo.is_(True))
@@ -141,6 +151,54 @@ def opciones_usuario(db: Session = Depends(get_db)):
             .all()
         ),
     }
+
+
+@router.get(
+    "/pacientes-sin-cuenta",
+    response_model=list[PacienteSinCuentaResponse],
+    summary="Buscar pacientes sin cuenta de acceso al portal",
+)
+def listar_pacientes_sin_cuenta(
+    q: str = Query(default="", description="Filtro por RUT, nombres, apellidos o correo"),
+    db: Session = Depends(get_db),
+):
+    query = db.query(Paciente).filter(Paciente.id_usuario.is_(None))
+    clean_q = q.strip()
+    if clean_q:
+        rut_clean = clean_q.replace(".", "").replace("-", "")
+        patron = f"%{clean_q}%"
+        rut_patron = f"%{rut_clean}%"
+        query = query.filter(
+            or_(
+                Paciente.rut.ilike(patron),
+                Paciente.rut.ilike(rut_patron),
+                Paciente.nombres.ilike(patron),
+                Paciente.apellidos.ilike(patron),
+                (Paciente.nombres + " " + Paciente.apellidos).ilike(patron),
+                Paciente.email.ilike(patron),
+            )
+        )
+    return query.order_by(Paciente.apellidos.asc(), Paciente.nombres.asc()).limit(30).all()
+
+
+@router.post(
+    "/paciente",
+    response_model=UsuarioAdminResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Habilitar cuenta de acceso al portal para un paciente (Cognito + BD)",
+)
+def habilitar_usuario_paciente(
+    data: HabilitarPacienteAdminRequest,
+    db: Session = Depends(get_db),
+    cognito: CognitoAdmin = Depends(get_cognito_admin),
+):
+    usuario = habilitar_acceso_portal_paciente(
+        db=db,
+        id_paciente=data.id_paciente,
+        email=data.email,
+        cognito=cognito,
+    )
+    return _usuario_o_404(db, usuario.id_usuario)
 
 
 @router.post(
@@ -157,6 +215,11 @@ def crear_usuario(
     # 1. Validaciones locales antes de tocar AWS
     validar_unico(db, UsuarioSistema.email, data.email, f"Ya existe un usuario con el correo {data.email}.")
     rol = _rol_o_422(db, data.id_rol)
+    if _es_rol_paciente(rol):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            'Para habilitar cuentas con rol Paciente, utilice la opción "Habilitar paciente" o la Ficha del Paciente.',
+        )
     _aplicar_regla_profesional(rol, data)
     profesional = _profesional_disponible(db, data.id_profesional) if data.id_profesional else None
     _copiar_nombre_profesional(data, profesional)
@@ -206,6 +269,17 @@ def actualizar_usuario(
 
     if usuario.id_usuario == current_user.id_usuario and not _es_rol_admin(rol):
         raise HTTPException(status.HTTP_409_CONFLICT, "No puede quitarse su propio rol de Administrador.")
+
+    if usuario.paciente is not None and not _es_rol_paciente(rol):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Las cuentas vinculadas a un paciente deben mantener el rol Paciente.",
+        )
+    if usuario.paciente is None and _es_rol_paciente(rol):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            "No puede cambiar una cuenta de personal al rol Paciente sin una ficha de paciente vinculada.",
+        )
 
     _aplicar_regla_profesional(rol, data)
 
