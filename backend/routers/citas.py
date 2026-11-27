@@ -18,6 +18,7 @@ FIX aplicados:
 from datetime import date, datetime
 import re
 from typing import Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.exc import IntegrityError
@@ -93,6 +94,36 @@ def _normalizar_hora(hhmm: str) -> str:
     if not coincidencia:
         raise HTTPException(status_code=422, detail="La hora de la cita debe tener el formato HH:MM.")
     return f"{coincidencia.group(1)}:{coincidencia.group(2)}"
+
+
+def _ahora_cesfam() -> datetime:
+    """Devuelve fecha/hora actual en zona horaria de Chile (respaldo: reloj local del servidor)."""
+    try:
+        return datetime.now(ZoneInfo("America/Santiago"))
+    except ZoneInfoNotFoundError:
+        return datetime.now()
+
+
+def _validar_no_en_pasado(fecha_cita: date, hora_cita: str) -> None:
+    """Impide agendar citas en fechas pasadas o en bloques horarios anteriores a la hora actual."""
+    ahora = _ahora_cesfam()
+    hoy = ahora.date()
+    if fecha_cita < hoy:
+        raise HTTPException(
+            status_code=422,
+            detail="No se pueden agendar citas en fechas anteriores a hoy.",
+        )
+    if fecha_cita == hoy:
+        minutos_cita = _a_minutos(hora_cita)
+        minutos_actual = ahora.hour * 60 + ahora.minute
+        if minutos_cita is not None and minutos_cita < minutos_actual:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"No se puede agendar a las {hora_cita} porque es anterior "
+                    f"a la hora actual ({ahora:%H:%M})."
+                ),
+            )
 
 
 def _validar_horario(db: Session, hora_cita: str) -> str:
@@ -189,11 +220,13 @@ def _validar_box(db: Session, cita: schemas.CitaCreate, hora_cita: str) -> None:
 def crear_cita(cita: schemas.CitaCreate, db: Session = Depends(get_db)):
     """
     Crea una nueva cita.
-    Valida horario de atención, disponibilidad de matrona, paciente y box.
+    Valida horario de atención, que fecha/hora no estén en el pasado y
+    disponibilidad de matrona, paciente y box.
     El índice único parcial en BD garantiza además que dos secretarias no puedan
     agendar el mismo bloque para la misma matrona al mismo tiempo.
     """
     hora_cita = _validar_horario(db, cita.hora_cita)
+    _validar_no_en_pasado(cita.fecha_cita, hora_cita)
     _validar_profesional_disponible(db, cita, hora_cita)
     _validar_paciente_disponible(db, cita, hora_cita)
     if cita.id_box is not None:

@@ -48,21 +48,6 @@ export default function Home() {
     <div className="home-container">
 
       {/* ══════════════════════════════════════════════════════
-          BARRA DE CONTEXTO: identidad y rol de la sesión
-      ══════════════════════════════════════════════════════ */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 bg-slate-100/80 border border-slate-200 rounded-2xl text-xs text-slate-600 mb-6">
-        <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="font-semibold text-slate-700">Identidad Cognito activa:</span>
-          <span className="font-bold text-sky-800 bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-lg uppercase tracking-wide">
-            {user?.rol || user?.role}
-          </span>
-          <span className="text-slate-400 hidden sm:inline">({user?.email})</span>
-        </div>
-        {/* Se quitó el simulador de roles: el rol siempre es el real de la cuenta (/api/v1/me). */}
-      </div>
-
-      {/* ══════════════════════════════════════════════════════
           1. BANNER DE BIENVENIDA CONDICIONAL
       ══════════════════════════════════════════════════════ */}
       {isClinico ? (

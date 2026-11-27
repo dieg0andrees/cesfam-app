@@ -5,7 +5,7 @@ import {
   MapPin, ShieldCheck, CalendarCheck,
 } from 'lucide-react';
 import { apiClient } from '../../api/axiosConfig';
-import { fechaHoyLocal } from '../../utils/dateUtils';
+import { formatearFechaLocal } from '../../utils/dateUtils';
 import { useCesfam } from '../../context/CesfamContext';
 
 // Respaldo de horario mientras cargan los parámetros del CESFAM (/catalogos/cesfam/).
@@ -86,16 +86,60 @@ export default function AgendamientoCita({
     [horario.hora_inicio, horario.hora_termino, horario.duracion_cita_minutos]
   );
 
+  // Reloj actual (actualizado cada 30s) para deshabilitar bloques anteriores a la hora actual.
+  const [ahora, setAhora] = useState(() => new Date());
+
   // Formulario de Cita
   // Fecha local (no UTC): con toISOString() después de las ~21:00 en Chile ya era "mañana".
-  const hoyStr = fechaHoyLocal();
-  const [form, setForm] = useState({
-    fecha_cita: hoyStr,
+  const hoyStr = formatearFechaLocal(ahora);
+  const [form, setForm] = useState(() => ({
+    fecha_cita: formatearFechaLocal(new Date()),
     hora_cita: '',
     profesional_id: '',
     tipo_atencion: 'Control Maternal / Prenatal',
     id_box: '', // opcional
-  });
+  }));
+
+  const actualizarHora = useCallback(() => {
+    const nuevaHora = new Date();
+    setAhora(nuevaHora);
+    setForm((prev) => {
+      if (!prev.hora_cita || !prev.fecha_cita) return prev;
+      const hoyActual = formatearFechaLocal(nuevaHora);
+      const minsBloque = aMinutos(prev.hora_cita);
+      const minsActual = nuevaHora.getHours() * 60 + nuevaHora.getMinutes();
+      const yaPaso =
+        prev.fecha_cita < hoyActual ||
+        (prev.fecha_cita === hoyActual && minsBloque !== null && minsBloque < minsActual);
+      return yaPaso ? { ...prev, hora_cita: '', id_box: '' } : prev;
+    });
+  }, []);
+
+  useEffect(() => {
+    const intervalo = setInterval(actualizarHora, 30000);
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') actualizarHora();
+    };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => {
+      clearInterval(intervalo);
+      document.removeEventListener('visibilitychange', alVolver);
+    };
+  }, [actualizarHora]);
+
+  const esFechaPasada = Boolean(form.fecha_cita && form.fecha_cita < hoyStr);
+  const esHoy = form.fecha_cita === hoyStr;
+  const ahoraMinutos = ahora.getHours() * 60 + ahora.getMinutes();
+
+  const esBloquePasado = useCallback(
+    (bloque) => {
+      if (esFechaPasada) return true;
+      if (!esHoy) return false;
+      const mins = aMinutos(bloque);
+      return mins !== null && mins < ahoraMinutos;
+    },
+    [esFechaPasada, esHoy, ahoraMinutos]
+  );
 
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -332,7 +376,7 @@ export default function AgendamientoCita({
   };
 
   const seleccionarBloque = (bloque) => {
-    if (horasOcupadasSet.has(bloque)) return;
+    if (horasOcupadasSet.has(bloque) || esBloquePasado(bloque)) return;
     const boxesOcupados = disponibilidad.boxes_ocupados[bloque] || [];
     setForm((prev) => ({
       ...prev,
@@ -349,7 +393,16 @@ export default function AgendamientoCita({
     e.preventDefault();
     setSuccessInfo(null);
 
-    // Validaciones
+    // Validaciones (recalculando con la hora actual exacta al momento de confirmar)
+    const ahoraEnvio = new Date();
+    setAhora(ahoraEnvio);
+    const hoyEnvio = formatearFechaLocal(ahoraEnvio);
+    const minsActualEnvio = ahoraEnvio.getHours() * 60 + ahoraEnvio.getMinutes();
+    const minsBloqueEnvio = aMinutos(form.hora_cita);
+    const bloqueYaPaso =
+      Boolean(form.fecha_cita && form.fecha_cita < hoyEnvio) ||
+      (form.fecha_cita === hoyEnvio && minsBloqueEnvio !== null && minsBloqueEnvio < minsActualEnvio);
+
     const nuevosErrores = {};
     if (!selectedPaciente || !selectedPaciente.id_paciente) {
       nuevosErrores.paciente = 'Debe seleccionar a un paciente para agendar la cita.';
@@ -359,11 +412,16 @@ export default function AgendamientoCita({
     }
     if (!form.fecha_cita) {
       nuevosErrores.fecha_cita = 'Debe indicar la fecha de la cita.';
+    } else if (form.fecha_cita < hoyEnvio) {
+      nuevosErrores.fecha_cita = 'No es posible agendar citas en fechas anteriores a hoy.';
     }
     if (!form.hora_cita) {
       nuevosErrores.hora_cita = 'Debe seleccionar un bloque horario disponible.';
     } else if (horasOcupadasSet.has(form.hora_cita)) {
       nuevosErrores.hora_cita = 'El bloque seleccionado ya se encuentra ocupado. Elija otro horario en verde.';
+    } else if (bloqueYaPaso) {
+      setForm((prev) => ({ ...prev, hora_cita: '', id_box: '' }));
+      nuevosErrores.hora_cita = 'No es posible agendar en un horario anterior a la hora actual. Elija un bloque disponible en verde.';
     }
 
     if (Object.keys(nuevosErrores).length > 0) {
@@ -431,9 +489,11 @@ export default function AgendamientoCita({
         (typeof err.response?.data === 'string' ? err.response.data : null) ||
         'Error al conectar con el servidor para agendar la cita.';
 
-      // Ante conflicto (otra secretaria tomó la hora o el box recién), refrescar bloques al instante.
+      // Ante conflicto o bloque vencido, refrescar bloques y hora actual al instante.
       if (err.response?.status === 409) {
         cargarDisponibilidad(form.fecha_cita, form.profesional_id);
+      } else if (err.response?.status === 422) {
+        actualizarHora();
       }
 
       onShowToast?.(`Error al agendar: ${errorMsg}`, 'error');
@@ -829,7 +889,10 @@ export default function AgendamientoCita({
                 </div>
                 <button
                   type="button"
-                  onClick={() => cargarDisponibilidad(form.fecha_cita, form.profesional_id)}
+                  onClick={() => {
+                    actualizarHora();
+                    cargarDisponibilidad(form.fecha_cita, form.profesional_id);
+                  }}
                   disabled={cargandoDisponibilidad || !form.fecha_cita || !form.profesional_id}
                   title="Consultar disponibilidad actualizada"
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-slate-600 hover:text-sky-700 bg-white border border-slate-200 hover:border-sky-300 rounded-lg transition-colors disabled:opacity-50"
@@ -843,8 +906,9 @@ export default function AgendamientoCita({
             {/* Grilla de bloques horarios según disponibilidad real de la matrona */}
             <div className="md:col-span-2">
               {(() => {
-                const disponibles = bloquesHorarios.filter((b) => !horasOcupadasSet.has(b)).length;
-                const ocupados = bloquesHorarios.length - disponibles;
+                const ocupados = bloquesHorarios.filter((b) => horasOcupadasSet.has(b)).length;
+                const pasados = bloquesHorarios.filter((b) => !horasOcupadasSet.has(b) && esBloquePasado(b)).length;
+                const disponibles = bloquesHorarios.length - ocupados - pasados;
 
                 return (
                   <>
@@ -854,10 +918,11 @@ export default function AgendamientoCita({
                         {form.profesional_id && form.fecha_cita && (
                           <span className="ml-2 font-normal text-slate-500">
                             · {disponibles} disponible{disponibles === 1 ? '' : 's'}, {ocupados} ocupado{ocupados === 1 ? '' : 's'}
+                            {pasados > 0 && `, ${pasados} pasado${pasados === 1 ? '' : 's'}`}
                           </span>
                         )}
                       </label>
-                      <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-600">
+                      <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-600 flex-wrap">
                         <span className="inline-flex items-center gap-1.5">
                           <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" /> Disponible
                         </span>
@@ -867,6 +932,11 @@ export default function AgendamientoCita({
                         <span className="inline-flex items-center gap-1.5">
                           <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" /> Ocupado
                         </span>
+                        {pasados > 0 && (
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="w-2.5 h-2.5 rounded-full bg-slate-300 inline-block" /> Pasado
+                          </span>
+                        )}
                       </div>
                     </div>
 
@@ -879,20 +949,29 @@ export default function AgendamientoCita({
                         <div className="flex flex-wrap gap-2.5">
                           {bloquesHorarios.map((bloque) => {
                             const ocupado = horasOcupadasSet.has(bloque);
-                            const activo = !ocupado && form.hora_cita === bloque;
+                            const pasado = !ocupado && esBloquePasado(bloque);
+                            const activo = !ocupado && !pasado && form.hora_cita === bloque;
                             return (
                               <button
                                 key={bloque}
                                 type="button"
-                                disabled={ocupado || cargandoDisponibilidad}
+                                disabled={ocupado || pasado || cargandoDisponibilidad}
                                 onClick={() => seleccionarBloque(bloque)}
-                                title={ocupado ? 'Horario ya agendado para esta matrona' : `Seleccionar ${bloque} hrs`}
+                                title={
+                                  ocupado
+                                    ? 'Horario ya agendado para esta matrona'
+                                    : pasado
+                                      ? 'Horario anterior a la hora actual'
+                                      : `Seleccionar ${bloque} hrs`
+                                }
                                 className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all border ${
                                   ocupado
                                     ? 'bg-rose-50 text-rose-600 border-rose-200 line-through cursor-not-allowed opacity-85'
-                                    : activo
-                                      ? 'bg-sky-600 text-white border-sky-700 shadow-sm ring-2 ring-sky-600/30'
-                                      : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300 cursor-pointer'
+                                    : pasado
+                                      ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-75'
+                                      : activo
+                                        ? 'bg-sky-600 text-white border-sky-700 shadow-sm ring-2 ring-sky-600/30'
+                                        : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300 cursor-pointer'
                                 }`}
                               >
                                 {bloque}
@@ -903,7 +982,9 @@ export default function AgendamientoCita({
 
                         {!cargandoDisponibilidad && bloquesHorarios.length > 0 && disponibles === 0 && (
                           <p className="mt-3 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5 font-medium">
-                            Esta matrona no tiene bloques disponibles para la fecha seleccionada. Pruebe otra fecha u otra profesional.
+                            {esHoy && pasados > 0
+                              ? 'No quedan bloques horarios disponibles para el resto del día de hoy. Pruebe otra fecha u otra profesional.'
+                              : 'Esta matrona no tiene bloques disponibles para la fecha seleccionada. Pruebe otra fecha u otra profesional.'}
                           </p>
                         )}
                       </>
